@@ -4,7 +4,6 @@ import {
   Flame,
   AlertCircle,
   Loader2,
-  Github,
   LocateFixed,
   Volume2,
   VolumeX,
@@ -14,14 +13,17 @@ import {
   MessageSquareWarning,
   Download,
   Compass,
+  Wind,
 } from 'lucide-react';
 import { EmberCanvas } from './components/EmberCanvas';
 import { TacticalMap } from './components/TacticalMap';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { ActionDeck } from './components/ActionDeck';
+import { TowerExplorer } from './components/TowerExplorer';
 import { ContactModal } from './components/ContactModal';
 import {
   SCENARIO_PRESETS,
+  type CommsSector,
   type LookupResult,
   type ThreatLevel,
 } from './types/telemetry';
@@ -57,6 +59,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [alarmActive, setAlarmActive] = useState(false);
   const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
 
   const fetchLookup = async (params: {
@@ -88,6 +91,7 @@ export function App() {
 
       const result = json as LookupResult;
       setData(result);
+      setSelectedTowerId(null);
       setActiveScenario(params.scenario ?? null);
       setCachedAt(cacheCorridorBrief(result));
     } catch {
@@ -225,6 +229,22 @@ export function App() {
 
           {/* Right controls */}
           <div className="order-2 flex items-center gap-2 md:order-3">
+            {data?.airQuality && (
+              <span
+                title={`EPA Air Quality Index: ${data.airQuality.epaAqi} (${data.airQuality.category})`}
+                className={`hidden items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono-tech text-xs font-medium sm:inline-flex ${
+                  data.airQuality.epaAqi > 150
+                    ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                    : data.airQuality.epaAqi > 100
+                      ? 'border-orange-500/40 bg-orange-500/15 text-orange-200'
+                      : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                }`}
+              >
+                <Wind className="h-3.5 w-3.5" />
+                AQI {data.airQuality.epaAqi}
+              </span>
+            )}
+
             <button
               type="button"
               onClick={handleToggleAlarm}
@@ -247,17 +267,6 @@ export function App() {
                 </>
               )}
             </button>
-
-            <a
-              href="https://github.com/Marqlo-C/Embergency"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Embergency GitHub repository"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#101217] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
-            >
-              <Github className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">GitHub</span>
-            </a>
           </div>
         </div>
 
@@ -378,10 +387,14 @@ export function App() {
         {/* Primary Split Workspace: Map (7 cols) + Unified Incident Dossier (5 cols) */}
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <TacticalMap data={data} loading={loading} />
+            <TacticalMap
+              data={data}
+              loading={loading}
+              focusedTowerId={selectedTowerId}
+            />
           </div>
 
-          <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5 lg:h-[650px]">
+          <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5 lg:h-[580px]">
             {/* Pinned Threat Header */}
             {data ? (
               <div className="border-b border-white/[0.08] p-5">
@@ -489,67 +502,37 @@ export function App() {
           </aside>
         </section>
 
-        {/* Restrained Editorial Field Context */}
-        <section className="mt-12 grid grid-cols-1 gap-8 border-t border-white/10 pt-10 lg:grid-cols-12">
-          <div className="lg:col-span-6">
-            <h2 className="font-display text-xl font-bold text-white">
-              Built for the window before towers go dark.
-            </h2>
-            <p className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-zinc-400">
-              During California&apos;s 2018 Camp Fire, 17 cell towers failed and 56% of
-              the 4,272 emergency alert calls in the first hours never connected.
-              Embergency was built at HackDavis 2025 for the California GovOps challenge
-              to pair live wildfire proximity with pre-blackout survival tools.
-            </p>
-            <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-4 border-t border-white/[0.08] pt-4">
-              <div>
-                <dt className="text-xs text-zinc-500">Camp Fire Towers Lost</dt>
-                <dd className="font-display text-2xl font-bold text-[#FF5420]">17</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Initial Alerts Failed</dt>
-                <dd className="font-display text-2xl font-bold text-amber-400">56%</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-zinc-500">Live Wildfire Feeds</dt>
-                <dd className="font-display text-2xl font-bold text-zinc-100">
-                  NIFC + EONET
-                </dd>
-              </div>
-            </dl>
-          </div>
+        {/* Interactive Real FCC Cell Towers + Smoke & Offline Safety Playbook */}
+        {data && (
+          <TowerExplorer
+            towers={data.comms.sectors}
+            towerSource={data.comms.towerSource}
+            selectedTowerId={selectedTowerId}
+            onSelectTower={(tower: CommsSector) => {
+              setSelectedTowerId(tower.id);
+              document
+                .getElementById('top')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            airQuality={data.airQuality}
+            cityName={data.city.name}
+          />
+        )}
 
-          <div className="lg:col-span-6 lg:border-l lg:border-white/[0.08] lg:pl-8">
-            <h2 className="font-display text-xl font-bold text-white">
-              Resilient server-side telemetry pipeline
-            </h2>
-            <p className="mt-2.5 max-w-[65ch] text-sm leading-relaxed text-zinc-400">
-              Every lookup runs through{' '}
-              <code className="font-mono-tech text-xs text-zinc-200">/api/lookup</code>{' '}
-              on Vercel: OpenWeatherMap HTTPS geocoding &amp; fire weather, live wildfire
-              waterfall (Xweather → official US NIFC WFIGS → global NASA EONET), and
-              Unwired Labs corridor resolution. Your last scan is cached in local storage
-              so the escape brief stays readable offline.
-            </p>
-            <div className="mt-5 flex flex-wrap items-center gap-4 text-xs font-medium">
-              <button
-                type="button"
-                onClick={() => setContactOpen(true)}
-                className="text-zinc-200 underline decoration-white/25 underline-offset-4 transition hover:text-white hover:decoration-[#FF5420]"
-              >
-                Contact the HackDavis team
-              </button>
-              <a
-                href="https://github.com/Marqlo-C/Embergency"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-zinc-400 underline decoration-white/15 underline-offset-4 transition hover:text-white"
-              >
-                Inspect source on GitHub
-              </a>
-            </div>
-          </div>
-        </section>
+        {/* Minimal Consumer Footer */}
+        <footer className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/[0.08] pt-6 text-xs text-zinc-500 sm:flex-row">
+          <p>
+            Embergency · Live wildfire, smoke &amp; FCC cell-tower readiness for
+            residents and first responders. Always follow official evacuation orders.
+          </p>
+          <button
+            type="button"
+            onClick={() => setContactOpen(true)}
+            className="shrink-0 text-zinc-400 underline decoration-white/20 underline-offset-4 transition hover:text-white"
+          >
+            Contact
+          </button>
+        </footer>
       </main>
 
       <ContactModal open={contactOpen} onClose={() => setContactOpen(false)} />

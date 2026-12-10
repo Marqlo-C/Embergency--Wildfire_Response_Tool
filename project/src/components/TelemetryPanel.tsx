@@ -99,7 +99,7 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
 
         {data.comms.sectors.length > 0 && (
           <ul className="mt-3.5 space-y-1.5 border-t border-white/[0.06] pt-3 text-xs">
-            {data.comms.sectors.map((sector) => {
+            {data.comms.sectors.slice(0, 4).map((sector) => {
               const color =
                 sector.status === 'At Risk'
                   ? 'text-red-300'
@@ -111,8 +111,11 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
                   key={sector.id}
                   className="flex items-center justify-between gap-2"
                 >
-                  <span className="text-zinc-300">{sector.name}</span>
-                  <span className={`font-mono-tech text-[11px] font-semibold ${color}`}>
+                  <span className="truncate text-zinc-300">{sector.name}</span>
+                  <span className={`shrink-0 font-mono-tech text-[11px] font-semibold ${color}`}>
+                    {sector.distanceToFireMiles !== null && sector.distanceToFireMiles !== undefined
+                      ? `${sector.distanceToFireMiles} mi · `
+                      : ''}
                     {sector.status}
                   </span>
                 </li>

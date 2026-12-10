@@ -55,18 +55,40 @@ export interface GuidanceInfo {
   commsWindow: CommsWindowInfo;
 }
 
+export interface AirQualityInfo {
+  epaAqi: number;
+  category:
+    | 'Good'
+    | 'Moderate'
+    | 'Unhealthy for Sensitive Groups'
+    | 'Unhealthy'
+    | 'Very Unhealthy'
+    | 'Hazardous';
+  pm25: number;
+  pm10: number | null;
+  co: number | null;
+  advice: string;
+}
+
 export interface CommsSector {
   id: string;
   name: string;
+  callsign?: string | null;
+  address?: string;
+  structureType?: string;
+  heightMeters?: number | null;
   lat: number;
   lon: number;
+  distanceToFireMiles?: number | null;
   status: 'At Risk' | 'Degraded' | 'Nominal';
   coverageRadiusMiles: number;
+  source?: string;
 }
 
 export interface CommsInfo {
   corridorAddress: string;
   riskRadiusMiles: number;
+  towerSource?: string;
   note: string;
   sectors: CommsSector[];
 }
@@ -79,6 +101,7 @@ export interface LookupResult {
   notice?: string | null;
   city: CityInfo;
   weather: WeatherInfo | null;
+  airQuality: AirQualityInfo | null;
   fire: FireInfo | null;
   threat: ThreatAssessment;
   guidance: GuidanceInfo;

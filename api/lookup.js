@@ -21,6 +21,15 @@ const SCENARIOS = {
       windDeg: 55,
       condition: 'Red Flag Dry Wind',
     },
+    airQuality: {
+      epaAqi: 412,
+      category: 'Hazardous',
+      pm25: 365.4,
+      pm10: 448.0,
+      co: 2840,
+      advice:
+        'Hazardous wildfire smoke. Seal windows, run HEPA filtration, and wear a fitted N95/P100 respirator if evacuating.',
+    },
     fire: {
       name: 'Camp Fire — Pulga / Concow',
       lat: 39.8103,
@@ -49,6 +58,15 @@ const SCENARIOS = {
       windMph: 45,
       windDeg: 35,
       condition: 'Extreme Santa Ana Winds',
+    },
+    airQuality: {
+      epaAqi: 248,
+      category: 'Very Unhealthy',
+      pm25: 198.2,
+      pm10: 274.5,
+      co: 1620,
+      advice:
+        'Very unhealthy smoke levels. Avoid outdoor exertion; use N95 masks and recirculate cabin air while evacuating.',
     },
     fire: {
       name: 'Palisades Ridge Wildfire',
@@ -79,6 +97,15 @@ const SCENARIOS = {
       windDeg: 75,
       condition: 'Downslope Gale Winds',
     },
+    airQuality: {
+      epaAqi: 318,
+      category: 'Hazardous',
+      pm25: 268.0,
+      pm10: 350.0,
+      co: 2210,
+      advice:
+        'Hazardous urban-interface smoke. Evacuate immediately if ordered; protect airways with an N95/P100 mask.',
+    },
     fire: {
       name: 'Lahaina Brush & Urban Fire',
       lat: 20.8891,
@@ -107,6 +134,15 @@ const SCENARIOS = {
       windMph: 22,
       windDeg: 310,
       condition: 'Hot & Dry North Wind',
+    },
+    airQuality: {
+      epaAqi: 168,
+      category: 'Unhealthy',
+      pm25: 88.5,
+      pm10: 132.0,
+      co: 890,
+      advice:
+        'Unhealthy smoke plume. Keep doors and windows closed; sensitive groups should remain indoors with filtered air.',
     },
     fire: {
       name: 'Whiskeytown Creek Fire',
@@ -387,7 +423,119 @@ function buildCommsSectors(fireLat, fireLon, cityLat, cityLon, threatLevel) {
   ];
 }
 
-function formatScenarioResponse(scenario, notice = null) {
+function pm25ToEpaAqi(pm25) {
+  const c = Math.max(0, Math.floor(pm25 * 10) / 10);
+  const bp = [
+    [0.0, 9.0, 0, 50, 'Good'],
+    [9.1, 35.4, 51, 100, 'Moderate'],
+    [35.5, 55.4, 101, 150, 'Unhealthy for Sensitive Groups'],
+    [55.5, 125.4, 151, 200, 'Unhealthy'],
+    [125.5, 225.4, 201, 300, 'Very Unhealthy'],
+    [225.5, 500.4, 301, 500, 'Hazardous'],
+  ];
+  for (const [cLow, cHigh, iLow, iHigh, category] of bp) {
+    if (c <= cHigh) {
+      const aqi = Math.round(((iHigh - iLow) / (cHigh - cLow)) * (c - cLow) + iLow);
+      return { epaAqi: aqi, category };
+    }
+  }
+  return { epaAqi: 500, category: 'Hazardous' };
+}
+
+function airQualityAdvice(category) {
+  switch (category) {
+    case 'Good':
+      return 'Air quality is clean with minimal smoke particulates. Safe for normal outdoor prep.';
+    case 'Moderate':
+      return 'Light haze or particulates detected. Sensitive individuals should monitor smoke shifts.';
+    case 'Unhealthy for Sensitive Groups':
+      return 'Smoke impacting air quality. People with asthma, children, and older adults should limit outdoor time.';
+    case 'Unhealthy':
+      return 'Unhealthy smoke levels. Close windows, run indoor HEPA filtration, and wear an N95 mask outdoors.';
+    case 'Very Unhealthy':
+      return 'Heavy wildfire smoke. Avoid outdoor exertion; use fitted N95/P100 masks and recirculate vehicle cabin air.';
+    default:
+      return 'Hazardous wildfire smoke. Stay indoors in a clean-air room or wear an N95/P100 respirator if evacuating.';
+  }
+}
+
+async function fetchFccCellTowers(centerLat, centerLon, fire, radiusMeters = 26000) {
+  const params = new URLSearchParams({
+    where: '1=1',
+    geometry: `${centerLon},${centerLat}`,
+    geometryType: 'esriGeometryPoint',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    distance: String(radiusMeters),
+    units: 'esriSRUnit_Meter',
+    outFields:
+      'OBJECTID,Licensee,Callsign,LocAdd,LocCity,LocCounty,LocState,StrucType,AllStruc',
+    returnGeometry: 'true',
+    outSR: '4326',
+    resultRecordCount: '40',
+    f: 'json',
+  });
+  const url = `https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Cellular_Towers_in_the_United_States_view/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 6500);
+  if (!res.ok || !Array.isArray(res.data?.features)) {
+    return [];
+  }
+
+  const seen = new Set();
+  const towers = [];
+
+  for (const feat of res.data.features) {
+    const lon = feat.geometry?.x;
+    const lat = feat.geometry?.y;
+    if (typeof lat !== 'number' || typeof lon !== 'number') continue;
+
+    const a = feat.attributes || {};
+    const dedupeKey = `${lat.toFixed(4)},${lon.toFixed(4)}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    const distToFire = fire
+      ? Number(haversineMiles(lat, lon, fire.lat, fire.lon).toFixed(1))
+      : null;
+
+    let status = 'Nominal';
+    if (distToFire !== null) {
+      if (distToFire <= 6) status = 'At Risk';
+      else if (distToFire <= 14) status = 'Degraded';
+    }
+
+    const rawLicensee = (a.Licensee || 'Cellular License Holder').trim();
+    const cleanCity = a.LocCity
+      ? a.LocCity.toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase())
+      : '';
+    const addressParts = [a.LocAdd, cleanCity, a.LocState].filter(Boolean);
+
+    towers.push({
+      id: `fcc-${a.OBJECTID || dedupeKey}`,
+      name: rawLicensee,
+      callsign: a.Callsign || null,
+      address: addressParts.join(', ') || `${lat.toFixed(4)}, ${lon.toFixed(4)}`,
+      structureType: a.StrucType || 'TOWER',
+      heightMeters: typeof a.AllStruc === 'number' && a.AllStruc > 0 ? Math.round(a.AllStruc) : null,
+      lat: Number(lat.toFixed(5)),
+      lon: Number(lon.toFixed(5)),
+      distanceToFireMiles: distToFire,
+      status,
+      coverageRadiusMiles: 5.0,
+      source: 'FCC ULS',
+    });
+  }
+
+  towers.sort((a, b) => {
+    const da = a.distanceToFireMiles ?? haversineMiles(a.lat, a.lon, centerLat, centerLon);
+    const db = b.distanceToFireMiles ?? haversineMiles(b.lat, b.lon, centerLat, centerLon);
+    return da - db;
+  });
+
+  return towers.slice(0, 12);
+}
+
+async function formatScenarioResponse(scenario, notice = null) {
   const distanceMiles = Number(
     haversineMiles(
       scenario.city.lat,
@@ -415,6 +563,23 @@ function formatScenarioResponse(scenario, notice = null) {
     threat.level
   );
 
+  // Pull real physical FCC cell towers around this corridor
+  const midLat = (scenario.city.lat + scenario.fire.lat) / 2;
+  const midLon = (scenario.city.lon + scenario.fire.lon) / 2;
+  const realTowers = await fetchFccCellTowers(midLat, midLon, fireWithDist, 28000).catch(
+    () => []
+  );
+  const sectors =
+    realTowers.length > 0
+      ? realTowers
+      : buildCommsSectors(
+          scenario.fire.lat,
+          scenario.fire.lon,
+          scenario.city.lat,
+          scenario.city.lon,
+          threat.level
+        );
+
   return {
     mode: 'demo',
     scenarioId: scenario.id,
@@ -422,6 +587,7 @@ function formatScenarioResponse(scenario, notice = null) {
     notice,
     city: scenario.city,
     weather: weatherWithDir,
+    airQuality: scenario.airQuality,
     fire: fireWithDist,
     threat,
     guidance,
@@ -429,13 +595,8 @@ function formatScenarioResponse(scenario, notice = null) {
       corridorAddress: scenario.fire.corridorAddress,
       riskRadiusMiles,
       note: scenario.commsNote,
-      sectors: buildCommsSectors(
-        scenario.fire.lat,
-        scenario.fire.lon,
-        scenario.city.lat,
-        scenario.city.lon,
-        threat.level
-      ),
+      towerSource: realTowers.length > 0 ? 'FCC ULS' : 'Estimated',
+      sectors,
     },
   };
 }
@@ -581,7 +742,7 @@ module.exports = async function handler(req, res) {
     !Number.isNaN(Number(lonParam));
 
   if (scenarioParam && SCENARIOS[scenarioParam]) {
-    return res.status(200).json(formatScenarioResponse(SCENARIOS[scenarioParam]));
+    return res.status(200).json(await formatScenarioResponse(SCENARIOS[scenarioParam]));
   }
 
   if (!cityParam && !hasCoords) {
@@ -598,7 +759,7 @@ module.exports = async function handler(req, res) {
 
   if (!owmKey) {
     return res.status(200).json(
-      formatScenarioResponse(
+      await formatScenarioResponse(
         SCENARIOS.paradise,
         'OpenWeatherMap API key is not configured on this deployment. Showing the 2018 Camp Fire historical scenario.'
       )
@@ -635,7 +796,7 @@ module.exports = async function handler(req, res) {
 
       if (!geoRes.ok) {
         return res.status(200).json(
-          formatScenarioResponse(
+          await formatScenarioResponse(
             SCENARIOS.paradise,
             `OpenWeatherMap returned ${geoRes.status}. Falling back to historical scenario telemetry.`
           )
@@ -658,12 +819,19 @@ module.exports = async function handler(req, res) {
       };
     }
 
-    // 2. Fetch live weather + nearest active wildfire (Xweather -> NIFC WFIGS -> NASA EONET)
+    // 2. Fetch live weather + air quality + nearest active wildfire in parallel
     const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lon}&units=imperial&appid=${encodeURIComponent(
+      owmKey
+    )}`;
+    const airUrl = `https://api.openweathermap.org/data/2.5/air_pollution?lat=${city.lat}&lon=${city.lon}&appid=${encodeURIComponent(
       owmKey
     )}`;
 
     const weatherPromise = fetchJsonWithTimeout(weatherUrl).catch(() => ({
+      ok: false,
+      data: null,
+    }));
+    const airPromise = fetchJsonWithTimeout(airUrl).catch(() => ({
       ok: false,
       data: null,
     }));
@@ -677,10 +845,30 @@ module.exports = async function handler(req, res) {
           ).catch(() => ({ ok: false, data: null }))
         : Promise.resolve({ ok: false, data: null });
 
-    const [weatherRes, xweatherRes] = await Promise.all([
+    const [weatherRes, airRes, xweatherRes] = await Promise.all([
       weatherPromise,
+      airPromise,
       xweatherPromise,
     ]);
+
+    const airComp = airRes.ok ? airRes.data?.list?.[0]?.components : null;
+    const airQuality =
+      airComp && typeof airComp.pm2_5 === 'number'
+        ? (() => {
+            const { epaAqi, category } = pm25ToEpaAqi(airComp.pm2_5);
+            return {
+              epaAqi,
+              category,
+              pm25: Number(airComp.pm2_5.toFixed(1)),
+              pm10:
+                typeof airComp.pm10 === 'number'
+                  ? Number(airComp.pm10.toFixed(1))
+                  : null,
+              co: typeof airComp.co === 'number' ? Math.round(airComp.co) : null,
+              advice: airQualityAdvice(category),
+            };
+          })()
+        : null;
 
     const weather =
       weatherRes.ok && weatherRes.data && weatherRes.data.main
@@ -790,30 +978,50 @@ module.exports = async function handler(req, res) {
 
     const guidance = computeGuidance(city, fire, weather, threat.level);
 
+    // 4. Query real FCC / HIFLD cellular towers around the fire (or city if clear)
+    const towerCenterLat = fire ? (fire.lat + city.lat) / 2 : city.lat;
+    const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
+    const towerRadius = fire ? 28000 : 18000;
+    const realTowers = await fetchFccCellTowers(
+      towerCenterLat,
+      towerCenterLon,
+      fire,
+      towerRadius
+    ).catch(() => []);
+
+    const sectors =
+      realTowers.length > 0
+        ? realTowers
+        : fire
+          ? buildCommsSectors(fire.lat, fire.lon, city.lat, city.lon, threat.level)
+          : [];
+
+    const atRiskCount = sectors.filter((s) => s.status === 'At Risk').length;
+    const degradedCount = sectors.filter((s) => s.status === 'Degraded').length;
+
     const comms = fire
       ? {
           corridorAddress: fire.corridorAddress,
           riskRadiusMiles:
             threat.level === 'critical' ? 8 : threat.level === 'high' ? 5 : 3,
+          towerSource: realTowers.length > 0 ? 'FCC ULS' : 'Estimated',
           note:
-            threat.level === 'critical'
-              ? 'Active fire is dangerously close to regional cellular corridors. Prepare backup satellite/radio alerts and COW staging.'
-              : threat.level === 'high'
-                ? 'Regional relay sites near the fire perimeter may experience smoke attenuation or precautionary PSPS power shutoffs.'
-                : 'No immediate threat to municipal cell infrastructure; continue monitoring wind shifts.',
-          sectors: buildCommsSectors(
-            fire.lat,
-            fire.lon,
-            city.lat,
-            city.lon,
-            threat.level
-          ),
+            atRiskCount > 0
+              ? `${atRiskCount} registered cell ${atRiskCount === 1 ? 'tower is' : 'towers are'} within 6 miles of the fire perimeter. Send SMS check-ins now before coverage drops.`
+              : degradedCount > 0
+                ? `${degradedCount} registered cell ${degradedCount === 1 ? 'tower is' : 'towers are'} within the 14-mile smoke & power-shutoff corridor.`
+                : 'Nearby registered cell towers are outside immediate thermal range; continue monitoring wind shifts.',
+          sectors,
         }
       : {
           corridorAddress: `${city.name}${city.state ? `, ${city.state}` : ''}`,
           riskRadiusMiles: 0,
-          note: 'All regional cellular corridors are operating normally with no active wildfire proximity.',
-          sectors: [],
+          towerSource: realTowers.length > 0 ? 'FCC ULS' : 'None',
+          note:
+            realTowers.length > 0
+              ? `${realTowers.length} registered FCC cell towers operating normally near ${city.name}.`
+              : 'All regional cellular corridors are operating normally with no active wildfire proximity.',
+          sectors,
         };
 
     return res.status(200).json({
@@ -822,6 +1030,7 @@ module.exports = async function handler(req, res) {
       notice,
       city,
       weather,
+      airQuality,
       fire,
       threat,
       guidance,

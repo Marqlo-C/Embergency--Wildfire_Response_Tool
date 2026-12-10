@@ -62,6 +62,16 @@ export function buildOfflineEscapeText(data: LookupResult): string {
     );
   }
 
+  if (data.airQuality) {
+    lines.push(
+      '--- SMOKE & AIR QUALITY ---',
+      `EPA AQI:         ${data.airQuality.epaAqi} (${data.airQuality.category})`,
+      `PM2.5:           ${data.airQuality.pm25} ug/m3`,
+      `Health Advice:   ${data.airQuality.advice}`,
+      ''
+    );
+  }
+
   lines.push(
     '--- IF CELL TOWERS FAIL ---',
     '1. Switch to SMS (text uses far less bandwidth than voice calls).',

@@ -7,14 +7,16 @@ import type { LookupResult } from '../types/telemetry';
 interface TacticalMapProps {
   data: LookupResult | null;
   loading: boolean;
+  focusedTowerId?: string | null;
 }
 
 const MILES_TO_METERS = 1609.34;
 
-export function TacticalMap({ data, loading }: TacticalMapProps) {
+export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const towerMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [showComms, setShowComms] = useState(true);
   const [showPlume, setShowPlume] = useState(true);
 
@@ -71,6 +73,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
     if (!map || !group || !data) return;
 
     group.clearLayers();
+    towerMarkersRef.current.clear();
 
     // Recommended egress vector (emerald directional path away from fire & plume)
     if (data.fire && data.guidance.evacuationTarget) {
@@ -173,7 +176,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
         fillOpacity: 0.16,
       }).addTo(group);
 
-      // Comms exposure radius & relay sector markers
+      // Comms exposure radius
       if (showComms && data.comms.riskRadiusMiles > 0) {
         L.circle([data.fire.lat, data.fire.lon], {
           radius: data.comms.riskRadiusMiles * MILES_TO_METERS,
@@ -183,36 +186,6 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
           fillColor: '#F59E0B',
           fillOpacity: 0.04,
         }).addTo(group);
-
-        data.comms.sectors.forEach((sector) => {
-          const dotColor =
-            sector.status === 'At Risk'
-              ? '#EF4444'
-              : sector.status === 'Degraded'
-                ? '#F59E0B'
-                : '#10B981';
-
-          const towerIcon = L.divIcon({
-            className: '',
-            iconSize: [22, 22],
-            iconAnchor: [11, 11],
-            html: `
-              <div style="width:22px;height:22px;border-radius:6px;background:rgba(16,18,23,0.92);border:1.5px solid ${dotColor};display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px ${dotColor}55;">
-                <div style="width:6px;height:6px;border-radius:9999px;background:${dotColor};"></div>
-              </div>
-            `,
-          });
-
-          L.marker([sector.lat, sector.lon], { icon: towerIcon })
-            .bindPopup(
-              `<div style="font-size:12px;line-height:1.4;">
-                <div style="font-weight:600;color:${dotColor};">${sector.status} · Estimated Sector</div>
-                <div>${sector.name}</div>
-                <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">Coverage radius ~${sector.coverageRadiusMiles} mi</div>
-              </div>`
-            )
-            .addTo(group);
-        });
       }
 
       // Dashed vector line between city and fire
@@ -257,12 +230,65 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
         .addTo(group);
     }
 
+    // Render real FCC cell towers (even when no active fire is nearby)
+    if (showComms && data.comms.sectors.length > 0) {
+      data.comms.sectors.forEach((tower) => {
+        const dotColor =
+          tower.status === 'At Risk'
+            ? '#EF4444'
+            : tower.status === 'Degraded'
+              ? '#F59E0B'
+              : '#10B981';
+
+        const towerIcon = L.divIcon({
+          className: '',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+          html: `
+            <div style="width:22px;height:22px;border-radius:6px;background:rgba(16,18,23,0.94);border:1.5px solid ${dotColor};display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px ${dotColor}55;">
+              <div style="width:6px;height:6px;border-radius:9999px;background:${dotColor};"></div>
+            </div>
+          `,
+        });
+
+        const marker = L.marker([tower.lat, tower.lon], { icon: towerIcon })
+          .bindPopup(
+            `<div style="font-size:12px;line-height:1.45;max-width:220px;">
+              <div style="font-weight:600;color:${dotColor};">${tower.status} · ${tower.source === 'FCC ULS' ? 'FCC Cell Tower' : 'Estimated Sector'}</div>
+              <div style="font-weight:500;margin-top:2px;">${tower.name}</div>
+              ${tower.address ? `<div style="color:#a1a1aa;font-size:11px;margin-top:2px;">${tower.address}</div>` : ''}
+              ${
+                tower.distanceToFireMiles !== null && tower.distanceToFireMiles !== undefined
+                  ? `<div style="color:#e4e4e7;font-family:monospace;font-size:11px;margin-top:3px;">${tower.distanceToFireMiles} mi from fire${tower.callsign ? ` · ${tower.callsign}` : ''}</div>`
+                  : tower.callsign
+                    ? `<div style="color:#a1a1aa;font-family:monospace;font-size:11px;margin-top:3px;">Callsign: ${tower.callsign}</div>`
+                    : ''
+              }
+            </div>`
+          )
+          .addTo(group);
+
+        towerMarkersRef.current.set(tower.id, marker);
+      });
+    }
+
     fitView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, showComms, showPlume]);
 
+  // Pan to focused tower when user clicks a tower row
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !focusedTowerId) return;
+    const marker = towerMarkersRef.current.get(focusedTowerId);
+    if (marker) {
+      map.setView(marker.getLatLng(), Math.max(map.getZoom(), 12), { animate: true });
+      marker.openPopup();
+    }
+  }, [focusedTowerId]);
+
   return (
-    <div className="relative flex h-[480px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:h-[650px]">
+    <div className="relative flex h-[460px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:h-[580px]">
       {/* Map top overlay bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex flex-wrap items-center justify-between gap-2 p-3.5">
         <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md">
@@ -347,7 +373,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />
-          Relay Sector
+          Cell Tower
         </span>
       </div>
     </div>
