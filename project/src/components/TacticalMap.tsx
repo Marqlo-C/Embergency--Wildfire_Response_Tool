@@ -443,10 +443,10 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             type="button"
             onClick={toggleTownZoom}
             title={townZoomed ? 'Fit full corridor' : 'Zoom in on town streets'}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg shadow-black/40 backdrop-blur-xl transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_28px_rgba(0,0,0,0.45)] backdrop-blur-2xl transition ${
               townZoomed
                 ? 'border-sky-400/45 bg-sky-500/20 text-sky-100'
-                : 'border-white/12 bg-[#080A0F]/85 text-zinc-200 hover:border-white/25 hover:text-white'
+                : 'border-white/[0.09] bg-[#06070A]/65 text-zinc-200 hover:border-white/20 hover:bg-[#06070A]/80 hover:text-white'
             }`}
           >
             <Crosshair className="h-3.5 w-3.5" />
@@ -457,10 +457,10 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             type="button"
             onClick={() => setLayersOpen((o) => !o)}
             aria-expanded={layersOpen}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg shadow-black/40 backdrop-blur-xl transition ${
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.08),0_12px_28px_rgba(0,0,0,0.45)] backdrop-blur-2xl transition ${
               layersOpen
                 ? 'border-[#FF5420]/50 bg-[#FF5420]/20 text-orange-100'
-                : 'border-white/12 bg-[#080A0F]/85 text-zinc-200 hover:border-white/25 hover:text-white'
+                : 'border-white/[0.09] bg-[#06070A]/65 text-zinc-200 hover:border-white/20 hover:bg-[#06070A]/80 hover:text-white'
             }`}
           >
             <Layers className="h-3.5 w-3.5" />
@@ -584,8 +584,8 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         )}
       </div>
 
-      {/* Dedicated Legend Footer Bar (never overlaps zoom, scale, or attribution) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D11] px-3.5 py-2 text-[11px] text-zinc-400">
+      {/* Dedicated Legend Footer Bar (seamless dark glass) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] bg-[#090B10]/95 px-3.5 py-2 text-[11px] text-zinc-400">
         <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-sky-400" />
