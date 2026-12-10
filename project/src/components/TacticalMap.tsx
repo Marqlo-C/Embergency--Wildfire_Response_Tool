@@ -35,7 +35,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
     });
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.control.scale({ imperial: true, metric: true, position: 'bottomright' }).addTo(map);
+    L.control.scale({ imperial: true, metric: false, position: 'bottomright' }).addTo(map);
 
     const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
