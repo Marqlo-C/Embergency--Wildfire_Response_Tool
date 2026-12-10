@@ -227,7 +227,63 @@ function angularDiff(a, b) {
   return diff;
 }
 
-function computeGuidance(city, fire, weather, threatLevel) {
+function computeCommsStatus(city, fire, sectors, threatLevel) {
+  if (!fire) {
+    return {
+      minutesEstimate: null,
+      status: 'stable',
+      label: 'Cell Signal: Normal',
+      detail:
+        sectors.length > 0
+          ? `All ${sectors.length} nearby FCC-registered cell towers are outside wildfire danger.`
+          : `No active wildfires within 150 miles of ${city.name}.`,
+    };
+  }
+
+  const atRisk = sectors.filter((s) => s.status === 'At Risk').length;
+  const degraded = sectors.filter((s) => s.status === 'Degraded').length;
+  const total = sectors.length;
+
+  if (atRisk > 0 || threatLevel === 'critical') {
+    return {
+      minutesEstimate: null,
+      status: 'imminent',
+      label:
+        atRisk > 0
+          ? `${atRisk} of ${total} cell towers in fire zone`
+          : 'High Cell Outage Risk',
+      detail:
+        atRisk > 0
+          ? `${atRisk} nearby FCC cell ${atRisk === 1 ? 'tower is' : 'towers are'} within 6 miles of the fire. Send texts now before towers lose power or overload.`
+          : `Fire is ${fire.distanceMiles} miles away under severe wind. Expect precautionary power shutoffs or heavy network congestion.`,
+    };
+  }
+
+  if (degraded > 0 || threatLevel === 'high') {
+    return {
+      minutesEstimate: null,
+      status: 'degrading',
+      label:
+        degraded > 0
+          ? `${degraded} of ${total} towers in caution zone`
+          : 'Moderate Outage Risk',
+      detail:
+        'Nearby towers within 14 miles may face smoke interference or precautionary power shutoffs (PSPS).',
+    };
+  }
+
+  return {
+    minutesEstimate: null,
+    status: 'stable',
+    label: 'Cell Signal: Normal',
+    detail:
+      total > 0
+        ? `All ${total} nearby FCC cell towers are outside immediate fire range.`
+        : 'Regional cell towers are outside immediate fire range.',
+  };
+}
+
+function computeGuidance(city, fire, weather, threatLevel, sectors = []) {
   if (!fire) {
     return {
       fireToCityDeg: null,
@@ -238,12 +294,7 @@ function computeGuidance(city, fire, weather, threatLevel) {
       windPushDeg: null,
       windPushLabel: null,
       plumeCone: [],
-      commsWindow: {
-        minutesEstimate: null,
-        status: 'stable',
-        label: 'Normal Operations',
-        detail: 'No active wildfire corridor threats within 150 miles.',
-      },
+      commsWindow: computeCommsStatus(city, null, sectors, threatLevel),
     };
   }
 
@@ -279,39 +330,7 @@ function computeGuidance(city, fire, weather, threatLevel) {
   const evacDistance = Math.max(3, Math.min(8, fire.distanceMiles * 0.55));
   const evacuationTarget = destinationPoint(city.lat, city.lon, evacDeg, evacDistance);
 
-  // Estimate comms degradation window (honest heuristic for pre-blackout prep)
-  let commsWindow;
-  if (threatLevel === 'critical') {
-    const effectiveRateMph = Math.max(2, windSpeed * (downwindTowardCity ? 0.35 : 0.18));
-    const estMinutes = Math.max(
-      12,
-      Math.min(90, Math.round((fire.distanceMiles / effectiveRateMph) * 60))
-    );
-    commsWindow = {
-      minutesEstimate: estMinutes,
-      status: 'imminent',
-      label: `~${estMinutes} min comms window`,
-      detail: downwindTowardCity
-        ? `Wind pushing embers toward ${city.name}. Send check-ins and download offline brief before towers degrade.`
-        : `Fire is within critical corridor range. Expect precautionary power shutoffs or tower congestion.`,
-    };
-  } else if (threatLevel === 'high') {
-    commsWindow = {
-      minutesEstimate: 120,
-      status: 'degrading',
-      label: 'Elevated outage risk',
-      detail:
-        'Backhaul relays near the fire corridor may face smoke attenuation or PSPS shutoffs.',
-    };
-  } else {
-    commsWindow = {
-      minutesEstimate: null,
-      status: 'stable',
-      label: 'Corridor stable',
-      detail:
-        'Regional towers are outside immediate thermal risk; keep offline contacts updated.',
-    };
-  }
+  const commsWindow = computeCommsStatus(city, fire, sectors, threatLevel);
 
   return {
     fireToCityDeg: Math.round(fireToCity),
@@ -714,13 +733,6 @@ async function formatScenarioResponse(scenario, notice = null) {
     ...scenario.weather,
     windDir: windDirectionLabel(scenario.weather.windDeg),
   };
-  const guidance = computeGuidance(
-    scenario.city,
-    fireWithDist,
-    weatherWithDir,
-    threat.level
-  );
-
   // Pull real physical FCC cell towers & real open acute-care hospitals for this corridor
   const midLat = (scenario.city.lat + scenario.fire.lat) / 2;
   const midLon = (scenario.city.lon + scenario.fire.lon) / 2;
@@ -738,6 +750,14 @@ async function formatScenarioResponse(scenario, notice = null) {
           scenario.city.lon,
           threat.level
         );
+
+  const guidance = computeGuidance(
+    scenario.city,
+    fireWithDist,
+    weatherWithDir,
+    threat.level,
+    sectors
+  );
 
   const historicalAlert = {
     id: `hist-${scenario.id}`,
@@ -1156,8 +1176,6 @@ module.exports = async function handler(req, res) {
       fire?.acres ?? 0
     );
 
-    const guidance = computeGuidance(city, fire, weather, threat.level);
-
     // 4. Fetch real FCC cell towers, real NWS active alerts, real HIFLD hospitals, and real NIFC fire perimeter in parallel
     const towerCenterLat = fire ? (fire.lat + city.lat) / 2 : city.lat;
     const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
@@ -1184,6 +1202,8 @@ module.exports = async function handler(req, res) {
         : fire
           ? buildCommsSectors(fire.lat, fire.lon, city.lat, city.lon, threat.level)
           : [];
+
+    const guidance = computeGuidance(city, fire, weather, threat.level, sectors);
 
     const atRiskCount = sectors.filter((s) => s.status === 'At Risk').length;
     const degradedCount = sectors.filter((s) => s.status === 'Degraded').length;

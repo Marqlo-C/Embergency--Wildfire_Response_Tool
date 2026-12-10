@@ -362,6 +362,11 @@ export function App() {
             <div className="flex items-start gap-3 sm:items-center">
               <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-400 sm:mt-0" />
               <div className="text-xs leading-relaxed">
+                {data.mode === 'demo' && (
+                  <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
+                    Historical Demo
+                  </span>
+                )}
                 <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
                   {data.threat.label} · {data.guidance.commsWindow.label}
                 </span>
@@ -369,7 +374,7 @@ export function App() {
                 <span className="text-zinc-200">
                   {data.fire?.name} ({data.fire?.distanceMiles} mi).
                   {data.guidance.evacuationLabel
-                    ? ` Evacuate ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
+                    ? ` Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
                     : ''}
                 </span>
               </div>
