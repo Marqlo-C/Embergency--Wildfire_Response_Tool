@@ -298,19 +298,31 @@ function computeGuidance(city, fire, weather, threatLevel, sectors = []) {
     };
   }
 
-  const fireToCity = bearingDeg(fire.lat, fire.lon, city.lat, city.lon);
   // Meteorological windDeg is where wind blows FROM; downwind push is +180 deg
   const windPushDeg =
     weather && typeof weather.windDeg === 'number'
       ? (weather.windDeg + 180) % 360
-      : fireToCity;
+      : null;
   const windSpeed = weather?.windMph ?? 10;
-  const downwindTowardCity = angularDiff(windPushDeg, fireToCity) <= 55;
 
-  // Recommend evacuating away from fire, angled away from the downwind plume
+  // If the searched point is essentially at the fire epicenter (<0.5 mi),
+  // escape strictly UPWIND (opposite wind push) so it never points into the plume.
+  const atEpicenter = fire.distanceMiles < 0.5;
+  const fireToCity = atEpicenter
+    ? windPushDeg !== null
+      ? (windPushDeg + 180) % 360
+      : 270
+    : bearingDeg(fire.lat, fire.lon, city.lat, city.lon);
+
+  const effectiveWindPush = windPushDeg !== null ? windPushDeg : fireToCity;
+  const downwindTowardCity =
+    !atEpicenter && angularDiff(effectiveWindPush, fireToCity) <= 55;
+
+  // Recommend evacuating strictly away from fire, angled away from downwind plume
+  // while guaranteed to stay >= 90° away from the fire direction.
   let evacDeg = fireToCity;
   if (downwindTowardCity) {
-    const cross = ((windPushDeg - fireToCity + 540) % 360) - 180;
+    const cross = ((effectiveWindPush - fireToCity + 540) % 360) - 180;
     evacDeg = (fireToCity + (cross >= 0 ? -35 : 35) + 360) % 360;
   }
 
@@ -322,12 +334,12 @@ function computeGuidance(city, fire, weather, threatLevel, sectors = []) {
   const spreadHalfAngle = windSpeed >= 30 ? 22 : 28;
   const plumeCone = [
     [fire.lat, fire.lon],
-    destinationPoint(fire.lat, fire.lon, (windPushDeg - spreadHalfAngle + 360) % 360, plumeLengthMiles),
-    destinationPoint(fire.lat, fire.lon, windPushDeg, plumeLengthMiles * 1.12),
-    destinationPoint(fire.lat, fire.lon, (windPushDeg + spreadHalfAngle) % 360, plumeLengthMiles),
+    destinationPoint(fire.lat, fire.lon, (effectiveWindPush - spreadHalfAngle + 360) % 360, plumeLengthMiles),
+    destinationPoint(fire.lat, fire.lon, effectiveWindPush, plumeLengthMiles * 1.12),
+    destinationPoint(fire.lat, fire.lon, (effectiveWindPush + spreadHalfAngle) % 360, plumeLengthMiles),
   ];
 
-  const evacDistance = Math.max(3, Math.min(8, fire.distanceMiles * 0.55));
+  const evacDistance = Math.max(4, Math.min(9, fire.distanceMiles * 0.55 || 5));
   const evacuationTarget = destinationPoint(city.lat, city.lon, evacDeg, evacDistance);
 
   const commsWindow = computeCommsStatus(city, fire, sectors, threatLevel);
@@ -338,8 +350,8 @@ function computeGuidance(city, fire, weather, threatLevel, sectors = []) {
     evacuationLabel: compassLabelFull(evacDeg),
     evacuationTarget,
     downwindTowardCity,
-    windPushDeg: Math.round(windPushDeg),
-    windPushLabel: windDirectionLabel(windPushDeg),
+    windPushDeg: Math.round(effectiveWindPush),
+    windPushLabel: windDirectionLabel(effectiveWindPush),
     plumeCone,
     commsWindow,
   };

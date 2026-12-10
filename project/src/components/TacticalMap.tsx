@@ -31,6 +31,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
     });
 
     L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.control.scale({ imperial: true, metric: true, position: 'bottomright' }).addTo(map);
 
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
@@ -206,18 +207,34 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         }).addTo(group);
       }
 
-      // Dashed vector line between city and fire
-      L.polyline(
-        [
-          [data.city.lat, data.city.lon],
-          [data.fire.lat, data.fire.lon],
-        ],
-        {
-          color: 'rgba(255, 122, 61, 0.75)',
-          weight: 1.75,
-          dashArray: '4 6',
-        }
-      ).addTo(group);
+      // Dashed vector line between city and fire + midpoint distance label
+      if (data.fire.distanceMiles >= 0.2) {
+        L.polyline(
+          [
+            [data.city.lat, data.city.lon],
+            [data.fire.lat, data.fire.lon],
+          ],
+          {
+            color: 'rgba(255, 122, 61, 0.75)',
+            weight: 1.75,
+            dashArray: '4 6',
+          }
+        ).addTo(group);
+
+        const midLat = (data.city.lat + data.fire.lat) / 2;
+        const midLon = (data.city.lon + data.fire.lon) / 2;
+        const distBadge = L.divIcon({
+          className: '',
+          iconSize: [68, 22],
+          iconAnchor: [34, 11],
+          html: `
+            <div style="display:inline-flex;align-items:center;justify-content:center;width:68px;height:22px;border-radius:6px;background:rgba(8,9,12,0.92);border:1px solid rgba(255,122,61,0.5);color:#FDBA74;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.5);">
+              ${data.fire.distanceMiles} mi
+            </div>
+          `,
+        });
+        L.marker([midLat, midLon], { icon: distBadge, interactive: false }).addTo(group);
+      }
 
       // Pulsing fire epicenter marker
       const fireIcon = L.divIcon({

@@ -319,7 +319,7 @@ export function App() {
                     onClick={() => {
                       setQuery(spot.label);
                       setActiveHotspotId(spot.id);
-                      fetchLookup({ lat: spot.lat, lon: spot.lon });
+                      fetchLookup({ city: spot.label });
                     }}
                     title={`${spot.fireName} Fire near ${spot.label}`}
                     className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
