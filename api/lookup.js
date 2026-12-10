@@ -648,6 +648,59 @@ async function fetchSafeHavens(city, fire) {
   return havens.slice(0, 5);
 }
 
+async function fetchPowerLines(centerLat, centerLon, radiusMeters = 22000) {
+  const params = new URLSearchParams({
+    where: "STATUS='IN SERVICE'",
+    geometry: `${centerLon},${centerLat}`,
+    geometryType: 'esriGeometryPoint',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    distance: String(radiusMeters),
+    units: 'esriSRUnit_Meter',
+    outFields: 'OBJECTID_1,OWNER,VOLTAGE,VOLT_CLASS,SUB_1,SUB_2',
+    returnGeometry: 'true',
+    outSR: '4326',
+    geometryPrecision: '4',
+    maxAllowableOffset: '0.0012',
+    resultRecordCount: '18',
+    f: 'json',
+  });
+  const url = `https://services2.arcgis.com/LYMgRMwHfrWWEg3s/arcgis/rest/services/HIFLD_US_Electric_Power_Transmission_Lines/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 6000);
+  if (!res.ok || !Array.isArray(res.data?.features)) {
+    return [];
+  }
+
+  const lines = [];
+  for (const feat of res.data.features) {
+    const rawPaths = feat.geometry?.paths;
+    if (!Array.isArray(rawPaths) || rawPaths.length === 0) continue;
+    const a = feat.attributes || {};
+    const paths = rawPaths
+      .filter((p) => Array.isArray(p) && p.length >= 2)
+      .map((p) => p.map(([lon, lat]) => [Number(lat.toFixed(4)), Number(lon.toFixed(4))]));
+    if (paths.length === 0) continue;
+
+    const cleanTitle = (str) =>
+      str && str !== 'NOT AVAILABLE' && str !== 'UNKNOWN'
+        ? str
+            .toLowerCase()
+            .replace(/\b\w/g, (c) => c.toUpperCase())
+        : null;
+
+    lines.push({
+      id: `pwr-${a.OBJECTID_1 || lines.length}`,
+      owner: cleanTitle(a.OWNER) || 'Electric Transmission Utility',
+      voltageKv: typeof a.VOLTAGE === 'number' && a.VOLTAGE > 0 ? Math.round(a.VOLTAGE) : null,
+      sub1: cleanTitle(a.SUB_1),
+      sub2: cleanTitle(a.SUB_2),
+      paths,
+    });
+  }
+
+  return lines;
+}
+
 async function fetchFccCellTowers(centerLat, centerLon, fire, radiusMeters = 26000) {
   const params = new URLSearchParams({
     where: '1=1',
@@ -745,12 +798,13 @@ async function formatScenarioResponse(scenario, notice = null) {
     ...scenario.weather,
     windDir: windDirectionLabel(scenario.weather.windDeg),
   };
-  // Pull real physical FCC cell towers & real open acute-care hospitals for this corridor
+  // Pull real physical FCC cell towers, real open acute-care hospitals, and real HIFLD transmission lines
   const midLat = (scenario.city.lat + scenario.fire.lat) / 2;
   const midLon = (scenario.city.lon + scenario.fire.lon) / 2;
-  const [realTowers, safeHavens] = await Promise.all([
+  const [realTowers, safeHavens, powerLines] = await Promise.all([
     fetchFccCellTowers(midLat, midLon, fireWithDist, 28000).catch(() => []),
     fetchSafeHavens(scenario.city, fireWithDist).catch(() => []),
+    fetchPowerLines(midLat, midLon, 24000).catch(() => []),
   ]);
   const sectors =
     realTowers.length > 0
@@ -797,6 +851,7 @@ async function formatScenarioResponse(scenario, notice = null) {
     airQuality: scenario.airQuality,
     alerts: [historicalAlert],
     safeHavens,
+    powerLines,
     fire: {
       ...fireWithDist,
       perimeterRings: [],
@@ -1271,7 +1326,7 @@ module.exports = async function handler(req, res) {
     const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
     const towerRadius = fire ? 28000 : 18000;
 
-    const [realTowers, alerts, safeHavens, perimeterRings] = await Promise.all([
+    const [realTowers, alerts, safeHavens, perimeterRings, powerLines] = await Promise.all([
       fetchFccCellTowers(towerCenterLat, towerCenterLon, fire, towerRadius).catch(
         () => []
       ),
@@ -1280,6 +1335,7 @@ module.exports = async function handler(req, res) {
       fire
         ? fetchNifcPerimeterRings(fire.lat, fire.lon).catch(() => [])
         : Promise.resolve([]),
+      fetchPowerLines(towerCenterLat, towerCenterLon, 22000).catch(() => []),
     ]);
 
     if (fire) {
@@ -1332,6 +1388,7 @@ module.exports = async function handler(req, res) {
       airQuality,
       alerts,
       safeHavens,
+      powerLines,
       fire,
       threat,
       guidance,

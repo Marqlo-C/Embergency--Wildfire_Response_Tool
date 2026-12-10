@@ -100,6 +100,15 @@ export interface AirQualityInfo {
   advice: string;
 }
 
+export interface PowerLine {
+  id: string;
+  owner: string;
+  voltageKv: number | null;
+  sub1: string | null;
+  sub2: string | null;
+  paths: [number, number][][];
+}
+
 export interface CommsSector {
   id: string;
   name: string;
@@ -134,6 +143,7 @@ export interface LookupResult {
   airQuality: AirQualityInfo | null;
   alerts: OfficialAlert[];
   safeHavens: SafeHaven[];
+  powerLines?: PowerLine[];
   fire: FireInfo | null;
   threat: ThreatAssessment;
   guidance: GuidanceInfo;

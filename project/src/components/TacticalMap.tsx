@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Radio, Wind, Layers } from 'lucide-react';
+import { Crosshair, Radio, Wind, Layers, Zap } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
 
 interface TacticalMapProps {
@@ -10,14 +10,13 @@ interface TacticalMapProps {
   focusedTowerId?: string | null;
 }
 
-const MILES_TO_METERS = 1609.34;
-
 export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const towerMarkersRef = useRef<Map<string, L.Marker>>(new Map());
   const [showComms, setShowComms] = useState(true);
+  const [showPowerGrid, setShowPowerGrid] = useState(true);
   const [showPlume, setShowPlume] = useState(true);
 
   useEffect(() => {
@@ -207,16 +206,31 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         }).addTo(group);
       }
 
-      // Comms exposure radius
-      if (showComms && data.comms.riskRadiusMiles > 0) {
-        L.circle([data.fire.lat, data.fire.lon], {
-          radius: data.comms.riskRadiusMiles * MILES_TO_METERS,
-          color: '#F59E0B',
-          weight: 1.25,
-          dashArray: '6 6',
-          fillColor: '#F59E0B',
-          fillOpacity: 0.04,
-        }).addTo(group);
+      // Real HIFLD high-voltage electric power transmission lines
+      if (showPowerGrid && data.powerLines && data.powerLines.length > 0) {
+        data.powerLines.forEach((line) => {
+          const isHighVoltage = (line.voltageKv ?? 0) >= 200;
+          line.paths.forEach((path) => {
+            L.polyline(path, {
+              color: isHighVoltage ? '#FACC15' : '#CA8A04',
+              weight: isHighVoltage ? 2.25 : 1.5,
+              opacity: isHighVoltage ? 0.78 : 0.6,
+            })
+              .bindPopup(
+                `<div style="font-size:12px;line-height:1.45;max-width:220px;">
+                  <div style="font-weight:600;color:#FACC15;">${line.voltageKv ? `${line.voltageKv} kV ` : ''}Power Transmission Line</div>
+                  <div style="font-weight:500;margin-top:2px;">${line.owner}</div>
+                  ${
+                    line.sub1 && line.sub2
+                      ? `<div style="color:#a1a1aa;font-size:11px;margin-top:2px;">${line.sub1} → ${line.sub2}</div>`
+                      : ''
+                  }
+                  <div style="color:#71717a;font-size:10px;margin-top:3px;">Source: HIFLD Electric Grid</div>
+                </div>`
+              )
+              .addTo(group);
+          });
+        });
       }
 
       // Dashed vector line between city and fire + midpoint distance label
@@ -351,7 +365,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
 
     fitView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showComms, showPlume]);
+  }, [data, showComms, showPowerGrid, showPlume]);
 
   // Pan to focused tower when user clicks a tower row
   useEffect(() => {
@@ -396,6 +410,19 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
 
           <button
             type="button"
+            onClick={() => setShowPowerGrid((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+              showPowerGrid
+                ? 'border-yellow-400/40 bg-yellow-400/15 text-yellow-200 hover:bg-yellow-400/25'
+                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span>Power Grid</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowComms((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
               showComms
@@ -404,7 +431,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             }`}
           >
             <Radio className="h-3.5 w-3.5" />
-            <span>Comms Overlay</span>
+            <span>Towers</span>
           </button>
 
           <button
@@ -460,6 +487,10 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />
           Cell Tower
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-0.5 w-3 rounded bg-yellow-400" />
+          Power Grid
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-emerald-400 text-[9px] font-bold leading-none text-emerald-400">
