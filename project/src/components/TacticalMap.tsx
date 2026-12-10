@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Radio, Wind, Layers, Zap, Satellite } from 'lucide-react';
+import { Crosshair, Radio, Wind, Layers, Zap, Satellite, Check } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
 import { CompassHud } from './CompassHud';
 
@@ -21,6 +21,8 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
   const [showComms, setShowComms] = useState(true);
   const [showPowerGrid, setShowPowerGrid] = useState(true);
   const [showPlume, setShowPlume] = useState(true);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [townZoomed, setTownZoomed] = useState(false);
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
@@ -101,12 +103,18 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
     } else {
       map.setView([data.city.lat, data.city.lon], 12, { animate: true });
     }
+    setTownZoomed(false);
   };
 
-  const focusTown = () => {
+  const toggleTownZoom = () => {
     const map = mapRef.current;
     if (!map || !data) return;
-    map.setView([data.city.lat, data.city.lon], 12, { animate: true, duration: 0.65 });
+    if (townZoomed) {
+      fitView();
+    } else {
+      map.setView([data.city.lat, data.city.lon], 12, { animate: true, duration: 0.65 });
+      setTownZoomed(true);
+    }
   };
 
   useEffect(() => {
@@ -414,89 +422,123 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         basemap === 'satellite' ? 'map-mode-satellite' : 'map-mode-dark'
       }`}
     >
-      {/* Map top overlay bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-center justify-between gap-2 p-2.5 sm:p-3.5">
-        <div className="pointer-events-auto hidden shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md md:flex">
-          <Layers className="h-3.5 w-3.5 text-[#FF5420]" />
-          <span className="font-mono-tech text-[11px] uppercase tracking-wider text-zinc-200">
-            Corridor Map
-          </span>
+      {/* Minimal Map Top-Right Controls: Recenter/Town + Layers Popover */}
+      <div className="pointer-events-none absolute right-3 top-3 z-[600] flex flex-col items-end gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={toggleTownZoom}
+            title={townZoomed ? 'Fit full corridor' : 'Zoom in on town streets'}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg shadow-black/40 backdrop-blur-xl transition ${
+              townZoomed
+                ? 'border-sky-400/45 bg-sky-500/20 text-sky-100'
+                : 'border-white/12 bg-[#080A0F]/85 text-zinc-200 hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            <span>{townZoomed ? 'Fit All' : 'Town'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setLayersOpen((o) => !o)}
+            aria-expanded={layersOpen}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium shadow-lg shadow-black/40 backdrop-blur-xl transition ${
+              layersOpen
+                ? 'border-[#FF5420]/50 bg-[#FF5420]/20 text-orange-100'
+                : 'border-white/12 bg-[#080A0F]/85 text-zinc-200 hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Layers</span>
+          </button>
         </div>
 
-        <div className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
-          <button
-            type="button"
-            onClick={() =>
-              setBasemap((b) => (b === 'dark' ? 'satellite' : 'dark'))
-            }
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
-              basemap === 'satellite'
-                ? 'border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
-                : 'border-white/10 bg-[#08090C]/90 text-zinc-300 hover:border-white/25 hover:text-white'
-            }`}
-          >
-            <Satellite className="h-3 w-3" />
-            <span>{basemap === 'satellite' ? 'Satellite' : 'Streets'}</span>
-          </button>
+        {layersOpen && (
+          <div className="pointer-events-auto w-52 rounded-xl border border-white/12 bg-[#0B0D13]/95 p-3 shadow-2xl shadow-black/70 backdrop-blur-xl">
+            <p className="mb-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+              Basemap
+            </p>
+            <div className="grid grid-cols-2 gap-1 rounded-lg bg-[#06070A] p-1">
+              <button
+                type="button"
+                onClick={() => setBasemap('dark')}
+                className={`rounded-md py-1 text-[11px] font-medium transition ${
+                  basemap === 'dark'
+                    ? 'bg-[#1A1D26] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                Streets
+              </button>
+              <button
+                type="button"
+                onClick={() => setBasemap('satellite')}
+                className={`inline-flex items-center justify-center gap-1 rounded-md py-1 text-[11px] font-medium transition ${
+                  basemap === 'satellite'
+                    ? 'bg-[#1A1D26] text-white'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                <Satellite className="h-3 w-3" />
+                Satellite
+              </button>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setShowPlume((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
-              showPlume
-                ? 'border-orange-500/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
-                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Wind className="h-3 w-3" />
-            <span>Plume</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowPowerGrid((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
-              showPowerGrid
-                ? 'border-yellow-400/40 bg-yellow-400/15 text-yellow-200 hover:bg-yellow-400/25'
-                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Zap className="h-3 w-3" />
-            <span>Grid</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setShowComms((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
-              showComms
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
-            }`}
-          >
-            <Radio className="h-3 w-3" />
-            <span>Towers</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={focusTown}
-            title="Zoom in on town streets"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2 py-1 text-[11px] text-zinc-300 backdrop-blur-md transition hover:border-sky-400/40 hover:text-sky-200"
-          >
-            <span>Town</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={fitView}
-            title="Fit town and fire corridor"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2 py-1 text-[11px] text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
-          >
-            <Crosshair className="h-3 w-3" />
-            <span className="hidden sm:inline">Fit All</span>
-          </button>
-        </div>
+            <p className="mb-1.5 mt-3 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+              Overlays
+            </p>
+            <div className="space-y-1">
+              {[
+                {
+                  label: 'Wind Plume',
+                  active: showPlume,
+                  toggle: () => setShowPlume((v) => !v),
+                  icon: Wind,
+                  accent: 'text-orange-400',
+                },
+                {
+                  label: 'Power Grid',
+                  active: showPowerGrid,
+                  toggle: () => setShowPowerGrid((v) => !v),
+                  icon: Zap,
+                  accent: 'text-yellow-400',
+                },
+                {
+                  label: 'Cell Towers',
+                  active: showComms,
+                  toggle: () => setShowComms((v) => !v),
+                  icon: Radio,
+                  accent: 'text-amber-400',
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={item.toggle}
+                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs text-zinc-200 transition hover:bg-white/[0.05]"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Icon className={`h-3.5 w-3.5 ${item.accent}`} />
+                      {item.label}
+                    </span>
+                    <span
+                      className={`flex h-4 w-4 items-center justify-center rounded border ${
+                        item.active
+                          ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-300'
+                          : 'border-white/15 bg-transparent text-transparent'
+                      }`}
+                    >
+                      <Check className="h-2.5 w-2.5" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Leaflet mount + floating Compass HUD */}

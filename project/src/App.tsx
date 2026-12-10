@@ -241,14 +241,14 @@ export function App() {
               onClick={handleUseMyLocation}
               disabled={locating || loading}
               title="Use my current GPS location"
-              className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-50"
+              aria-label="Use my current GPS location"
+              className="inline-flex items-center justify-center rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-sky-300 disabled:opacity-50"
             >
               {locating ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <LocateFixed className="h-3.5 w-3.5 text-sky-400" />
+                <LocateFixed className="h-4 w-4" />
               )}
-              <span className="hidden sm:inline">GPS</span>
             </button>
 
             <button
@@ -340,16 +340,15 @@ export function App() {
                       fetchLookup({ city: spot.label });
                     }}
                     title={`${spot.fireName} Fire near ${spot.label}`}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
                       isSelected
-                        ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
-                        : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/15'
+                        ? 'bg-emerald-500/15 font-medium text-emerald-200'
+                        : 'text-zinc-400 hover:bg-white/[0.04] hover:text-emerald-300'
                     }`}
                   >
-                    <Compass className="h-3 w-3" />
                     <span>{spot.label}</span>
                     {acresLabel && (
-                      <span className="font-mono-tech text-[10px] text-emerald-400/75">
+                      <span className="font-mono-tech text-[10px] text-zinc-500">
                         {acresLabel}
                       </span>
                     )}
@@ -382,10 +381,10 @@ export function App() {
                     setActiveHotspotId(null);
                     fetchLookup({ scenario: preset.id });
                   }}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
                     isActive
-                      ? 'border-[#FF5420]/50 bg-[#FF5420]/15 text-orange-100'
-                      : 'border-white/[0.08] bg-[#101217] text-zinc-400 hover:border-white/20 hover:text-zinc-100'
+                      ? 'bg-[#FF5420]/15 font-medium text-orange-200'
+                      : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
                   }`}
                 >
                   <span>{preset.label}</span>
@@ -559,12 +558,7 @@ export function App() {
             <div className="flex-1 overflow-y-auto">
               {data ? (
                 activeTab === 'act' ? (
-                  <ActionDeck
-                    data={data}
-                    alarmActive={alarmActive}
-                    onToggleAlarm={handleToggleAlarm}
-                    cachedAt={cachedAt}
-                  />
+                  <ActionDeck data={data} cachedAt={cachedAt} />
                 ) : (
                   <TelemetryPanel data={data} />
                 )

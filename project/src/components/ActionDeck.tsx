@@ -1,7 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Volume2,
-  VolumeX,
   MessageSquareWarning,
   Check,
   Download,
@@ -23,8 +21,6 @@ import {
 
 interface ActionDeckProps {
   data: LookupResult;
-  alarmActive: boolean;
-  onToggleAlarm: () => void;
   cachedAt: string | null;
 }
 
@@ -60,8 +56,6 @@ const CHECKLIST_ITEMS = [
 
 export function ActionDeck({
   data,
-  alarmActive,
-  onToggleAlarm,
   cachedAt,
 }: ActionDeckProps) {
   const [copied, setCopied] = useState(false);
@@ -171,42 +165,16 @@ export function ActionDeck({
         </div>
       </div>
 
-      {/* 2. Immediate Pre-Blackout Actions */}
+      {/* 2. Streamlined Emergency Actions: 2 Primary CTAs + Quiet Utility Row */}
       <div className="space-y-2.5 p-4">
-        <p className="text-[13px] font-semibold text-zinc-200">
-          Act Before Signal Drops
-        </p>
+        <a
+          href={buildSmsHref(data)}
+          className="btn-ember inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5420]"
+        >
+          <MessageSquareWarning className="h-4 w-4" />
+          Send SOS Text with GPS
+        </a>
 
-        {/* Primary SOS SMS + Share */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <a
-            href={buildSmsHref(data)}
-            className="btn-ember inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5420]"
-          >
-            <MessageSquareWarning className="h-4 w-4" />
-            Send SOS SMS
-          </a>
-
-          <button
-            type="button"
-            onClick={handleCopySos}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 text-[13px] font-medium text-zinc-100 transition hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
-          >
-            {copied ? (
-              <>
-                <Check className="h-4 w-4 text-emerald-400" />
-                Alert Copied
-              </>
-            ) : (
-              <>
-                <Share2 className="h-4 w-4 text-zinc-300" />
-                Share / Copy GPS
-              </>
-            )}
-          </button>
-        </div>
-
-        {/* One-Tap Real Road Routing to Nearest Safe Hospital */}
         {primaryHospital && primaryRouteUrl && (
           <a
             href={primaryRouteUrl}
@@ -234,47 +202,44 @@ export function ActionDeck({
           </a>
         )}
 
-        {/* Acoustic Alarm + Offline Download + 911 */}
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <button
-            type="button"
-            onClick={onToggleAlarm}
-            aria-pressed={alarmActive}
-            className={`inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 ${
-              alarmActive
-                ? 'border-red-500/60 bg-red-600 text-white shadow-lg shadow-red-950/60'
-                : 'border-red-500/30 bg-red-500/10 text-red-200 hover:bg-red-500/20'
-            }`}
-          >
-            {alarmActive ? (
-              <>
-                <VolumeX className="h-3.5 w-3.5" />
-                Silence Siren
-              </>
-            ) : (
-              <>
-                <Volume2 className="h-3.5 w-3.5" />
-                Sound Alarm
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => downloadOfflineBrief(data)}
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.03] px-3 py-2 text-xs font-medium text-zinc-200 transition hover:bg-white/[0.08]"
-          >
-            <Download className="h-3.5 w-3.5 text-zinc-300" />
-            Offline Brief
-          </button>
-
+        {/* Quiet inline utility actions (no heavy boxes) */}
+        <div className="flex items-center justify-between gap-2 pt-1 text-xs">
           <a
             href="tel:911"
-            className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/15 px-3 py-2 text-xs font-semibold text-red-100 transition hover:bg-red-500/25"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-semibold text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
           >
-            <PhoneCall className="h-3.5 w-3.5 text-red-300" />
+            <PhoneCall className="h-3.5 w-3.5" />
             Call 911
           </a>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={handleCopySos}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                  <span className="text-emerald-300">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Share2 className="h-3.5 w-3.5" />
+                  Share GPS
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => downloadOfflineBrief(data)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+            >
+              <Download className="h-3.5 w-3.5" />
+              Offline Brief
+            </button>
+          </div>
         </div>
       </div>
 
