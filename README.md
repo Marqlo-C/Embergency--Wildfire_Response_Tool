@@ -1,5 +1,7 @@
 # embergency.
 
+**Live:** https://embergency.marqlott.dev/
+
 Wildfire warnings, a real escape route, and the tools to act before the cell towers go down. For any US address or city.
 
 Built at HackDavis 2025 for the California GovOps challenge. During the 2018 Camp Fire, 17 cell towers failed and 56% of the first 4,272 emergency alert calls never connected. Embergency shows how close the fire is, which road to take out, and what to do while there is still signal.
