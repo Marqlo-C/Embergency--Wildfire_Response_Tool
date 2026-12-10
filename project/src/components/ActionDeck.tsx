@@ -10,6 +10,8 @@ import {
   Navigation,
   Siren,
   Share2,
+  Volume2,
+  Square as StopIcon,
 } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
 import {
@@ -17,6 +19,7 @@ import {
   buildSosMessage,
   downloadOfflineBrief,
 } from '../utils/offlineBrief';
+import { isSpeechSupported, speakBrief, stopSpeaking } from '../utils/voiceBrief';
 
 interface ActionDeckProps {
   data: LookupResult;
@@ -58,6 +61,7 @@ export function ActionDeck({
   cachedAt,
 }: ActionDeckProps) {
   const [copied, setCopied] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>(() => {
     try {
       const saved = localStorage.getItem(CHECKLIST_STORAGE_KEY);
@@ -74,6 +78,22 @@ export function ActionDeck({
       // ignore storage errors
     }
   }, [checked]);
+
+  useEffect(() => {
+    stopSpeaking();
+    setSpeaking(false);
+    return () => stopSpeaking();
+  }, [data]);
+
+  const handleToggleVoice = () => {
+    if (speaking) {
+      stopSpeaking();
+      setSpeaking(false);
+    } else {
+      const ok = speakBrief(data, () => setSpeaking(false));
+      setSpeaking(ok);
+    }
+  };
 
   const toggleItem = (id: string) => {
     setChecked((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -191,20 +211,45 @@ export function ActionDeck({
         )}
 
         {/* Quiet inline utility actions (no heavy boxes) */}
-        <div className="flex items-center justify-between gap-2 pt-1 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
           <a
             href="tel:911"
             className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-semibold text-red-300 transition hover:bg-red-500/15 hover:text-red-200"
           >
             <PhoneCall className="h-3.5 w-3.5" />
-            Call 911
+            911
           </a>
 
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-0.5">
+            {isSpeechSupported() && (
+              <button
+                type="button"
+                onClick={handleToggleVoice}
+                aria-pressed={speaking}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 transition ${
+                  speaking
+                    ? 'bg-sky-500/20 text-sky-200'
+                    : 'text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100'
+                }`}
+              >
+                {speaking ? (
+                  <>
+                    <StopIcon className="h-3 w-3 fill-current" />
+                    Stop
+                  </>
+                ) : (
+                  <>
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Read Aloud
+                  </>
+                )}
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleCopySos}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
             >
               {copied ? (
                 <>
@@ -214,7 +259,7 @@ export function ActionDeck({
               ) : (
                 <>
                   <Share2 className="h-3.5 w-3.5" />
-                  Share GPS
+                  Share
                 </>
               )}
             </button>
@@ -222,10 +267,10 @@ export function ActionDeck({
             <button
               type="button"
               onClick={() => downloadOfflineBrief(data)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+              className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
             >
               <Download className="h-3.5 w-3.5" />
-              Offline Brief
+              Brief
             </button>
           </div>
         </div>
@@ -272,6 +317,16 @@ export function ActionDeck({
             );
           })}
         </ul>
+
+        {/* Compact Offline Signal Backup Reference */}
+        <div className="mt-4 border-t border-white/[0.06] pt-3.5 text-[11px] leading-relaxed text-zinc-400">
+          <p className="font-semibold text-zinc-200">If Cell Bars Disappear</p>
+          <p className="mt-1">
+            Use SMS over voice, step into clear sky for Satellite SOS, or tune NOAA
+            Weather Radio{' '}
+            <span className="font-mono-tech text-zinc-200">162.400–162.550 MHz</span>.
+          </p>
+        </div>
       </div>
     </div>
   );

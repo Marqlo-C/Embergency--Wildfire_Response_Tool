@@ -6,6 +6,7 @@ import {
   LocateFixed,
   Volume2,
   ShieldAlert,
+  ShieldCheck,
   Compass,
   Wind,
 } from 'lucide-react';
@@ -14,7 +15,7 @@ import { EmbergencyLogo } from './components/EmbergencyLogo';
 import { TacticalMap } from './components/TacticalMap';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { ActionDeck } from './components/ActionDeck';
-import { TowerExplorer } from './components/TowerExplorer';
+import { InfrastructurePanel } from './components/InfrastructurePanel';
 import { ContactModal } from './components/ContactModal';
 import {
   SCENARIO_PRESETS,
@@ -49,7 +50,7 @@ export function App() {
   const [activeScenario, setActiveScenario] = useState<string | null>('paradise');
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
   const [liveHotspots, setLiveHotspots] = useState<LiveHotspot[]>([]);
-  const [activeTab, setActiveTab] = useState<'act' | 'telemetry'>('act');
+  const [activeTab, setActiveTab] = useState<'act' | 'infra' | 'env'>('act');
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,7 +201,7 @@ export function App() {
 
       {/* Top Command Bar */}
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#08090C]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
+        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
           <a href="#top" aria-label="Embergency Home">
             <EmbergencyLogo />
@@ -256,12 +257,8 @@ export function App() {
             {data?.airQuality && (
               <button
                 type="button"
-                onClick={() =>
-                  document
-                    .getElementById('smoke-air-quality')
-                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                }
-                title={`Jump to Smoke & Air Quality details (${data.airQuality.category})`}
+                onClick={() => setActiveTab('env')}
+                title={`View Smoke & Air Quality (${data.airQuality.category})`}
                 className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono-tech text-[11px] font-medium transition hover:brightness-110 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                   data.airQuality.epaAqi > 150
                     ? 'border-red-500/40 bg-red-500/15 text-red-200'
@@ -306,7 +303,7 @@ export function App() {
 
         {/* Live Active US Wildfires (dynamic from NIFC) | Historical Replays */}
         <div className="border-t border-white/[0.06] bg-[#0B0D11]/90">
-          <div className="mx-auto flex max-w-[1440px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+          <div className="mx-auto flex max-w-[1600px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
             {/* Group 1: Dynamic Live Active US Fires */}
             <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
@@ -389,7 +386,7 @@ export function App() {
         </div>
       </header>
 
-      <main id="top" className="relative z-10 mx-auto max-w-[1440px] px-4 pb-16 pt-4 sm:px-6">
+      <main id="top" className="relative z-10 mx-auto max-w-[1600px] px-4 pb-8 pt-4 sm:px-6">
         {/* Error Alert */}
         {error && (
           <div
@@ -401,8 +398,8 @@ export function App() {
           </div>
         )}
 
-        {/* Active Emergency Status Strip (balanced full-width directive) */}
-        {isEmergency && data && (
+        {/* Adaptive Status Strip: Fire Alert vs Calm All Clear */}
+        {data && isEmergency && (
           <div
             className={`mb-4 flex flex-col justify-between gap-2 rounded-xl border px-4 py-2.5 sm:flex-row sm:items-center ${
               alarmActive
@@ -439,9 +436,30 @@ export function App() {
           </div>
         )}
 
-        {/* Primary Split Workspace: Map (7 cols) + Unified Incident Dossier (5 cols) */}
-        <section className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="lg:col-span-7">
+        {data && data.threat.level === 'clear' && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-950/20 px-4 py-2.5 text-[13px]">
+            <div className="flex items-center gap-2.5">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-emerald-300">
+                All Clear
+              </span>
+              <span className="hidden text-zinc-600 sm:inline">|</span>
+              <span className="text-zinc-300">
+                No active wildfires within 150 miles of {data.city.name} ·{' '}
+                {data.comms.sectors.length} nearby FCC cell towers normal
+              </span>
+            </div>
+            {data.airQuality && (
+              <span className="font-mono-tech text-xs text-emerald-300/90">
+                AQI {data.airQuality.epaAqi} · {data.airQuality.category}
+              </span>
+            )}
+          </div>
+        )}
+
+        {/* Single-Screen Unified Spatial Workspace: Map (8 cols) + 3-Tab Command Drawer (4 cols) */}
+        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-8">
             <TacticalMap
               data={data}
               loading={loading}
@@ -449,7 +467,7 @@ export function App() {
             />
           </div>
 
-          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-5 lg:h-[600px]">
+          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-[calc(100vh-180px)] lg:min-h-[600px]">
             {/* Pinned Threat Header */}
             {data ? (
               <div className="border-b border-white/[0.08] p-5">
@@ -504,11 +522,11 @@ export function App() {
                   })}
                 </div>
 
-                {/* Tab Switcher */}
+                {/* 3-Tab Unified Command Drawer Switcher */}
                 <div
                   role="tablist"
                   aria-label="Incident panel views"
-                  className="mt-4 grid grid-cols-2 gap-1 rounded-lg bg-[#08090C] p-1"
+                  className="mt-4 grid grid-cols-3 gap-1 rounded-lg bg-[#07080C] p-1"
                 >
                   <button
                     type="button"
@@ -521,20 +539,33 @@ export function App() {
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Act Before Blackout
+                    Act Now
                   </button>
                   <button
                     type="button"
                     role="tab"
-                    aria-selected={activeTab === 'telemetry'}
-                    onClick={() => setActiveTab('telemetry')}
+                    aria-selected={activeTab === 'infra'}
+                    onClick={() => setActiveTab('infra')}
                     className={`rounded-md py-1.5 text-xs font-semibold transition ${
-                      activeTab === 'telemetry'
+                      activeTab === 'infra'
                         ? 'bg-[#1A1D26] text-white'
                         : 'text-zinc-400 hover:text-zinc-200'
                     }`}
                   >
-                    Corridor Telemetry
+                    Towers &amp; Care
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === 'env'}
+                    onClick={() => setActiveTab('env')}
+                    className={`rounded-md py-1.5 text-xs font-semibold transition ${
+                      activeTab === 'env'
+                        ? 'bg-[#1A1D26] text-white'
+                        : 'text-zinc-400 hover:text-zinc-200'
+                    }`}
+                  >
+                    Smoke &amp; Air
                   </button>
                 </div>
               </div>
@@ -547,6 +578,15 @@ export function App() {
               {data ? (
                 activeTab === 'act' ? (
                   <ActionDeck data={data} cachedAt={cachedAt} />
+                ) : activeTab === 'infra' ? (
+                  <InfrastructurePanel
+                    towers={data.comms.sectors}
+                    towerSource={data.comms.towerSource}
+                    safeHavens={data.safeHavens || []}
+                    city={data.city}
+                    selectedId={selectedTowerId}
+                    onSelectPoint={(id: string) => setSelectedTowerId(id)}
+                  />
                 ) : (
                   <TelemetryPanel data={data} />
                 )
@@ -560,29 +600,11 @@ export function App() {
           </aside>
         </section>
 
-        {/* Interactive Real FCC Cell Towers, Hospitals & Smoke Safety */}
-        {data && (
-          <TowerExplorer
-            towers={data.comms.sectors}
-            towerSource={data.comms.towerSource}
-            safeHavens={data.safeHavens || []}
-            city={data.city}
-            selectedId={selectedTowerId}
-            onSelectPoint={(id: string) => {
-              setSelectedTowerId(id);
-              document
-                .getElementById('top')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
-            airQuality={data.airQuality}
-          />
-        )}
-
         {/* Minimal Consumer Footer */}
-        <footer className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-white/[0.08] pt-6 text-xs text-zinc-500 sm:flex-row">
+        <footer className="mt-5 flex flex-col items-center justify-between gap-2 text-[11px] text-zinc-500 sm:flex-row">
           <p>
-            Embergency · Live wildfire, smoke &amp; FCC cell-tower readiness for
-            residents and first responders. Always follow official evacuation orders.
+            Embergency · Live wildfire, smoke, power grid &amp; FCC cell-tower readiness.
+            Always follow official evacuation orders.
           </p>
           <button
             type="button"

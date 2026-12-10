@@ -189,7 +189,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             ? '#FF5420'
             : '#F59E0B';
 
-      // Downwind smoke & ember-cast plume cone
+      // Downwind smoke & ember-cast plume cone + animated wind-flow streaks
       if (showPlume && data.guidance.plumeCone.length >= 3) {
         L.polygon(data.guidance.plumeCone, {
           color: '#FB923C',
@@ -210,6 +210,20 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             </div>`
           )
           .addTo(group);
+
+        // Animated downwind ember-flow vectors from fire epicenter to plume edge
+        const origin = data.guidance.plumeCone[0];
+        const edgePoints = data.guidance.plumeCone.slice(1);
+        edgePoints.forEach((pt, idx) => {
+          L.polyline([origin, pt], {
+            color: idx === 1 ? '#FF8A4C' : '#FB923C',
+            weight: idx === 1 ? 1.6 : 1.1,
+            opacity: idx === 1 ? 0.7 : 0.42,
+            dashArray: '8 16',
+            className: 'wind-flow-line',
+            interactive: false,
+          }).addTo(group);
+        });
       }
 
       // Actual mapped NIFC fire perimeter polygons (or estimated heat radius circle if unmapped)
@@ -418,7 +432,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
 
   return (
     <div
-      className={`panel-surface relative flex h-[480px] flex-col overflow-hidden rounded-2xl lg:h-[600px] ${
+      className={`panel-surface relative flex h-[480px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-180px)] lg:min-h-[600px] ${
         basemap === 'satellite' ? 'map-mode-satellite' : 'map-mode-dark'
       }`}
     >

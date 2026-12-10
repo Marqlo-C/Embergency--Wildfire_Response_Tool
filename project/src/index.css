@@ -145,6 +145,19 @@ html {
   animation: eqBar 0.5s ease-in-out infinite 0.2s;
 }
 
+@keyframes windDrift {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.wind-flow-line {
+  animation: windDrift 1.8s linear infinite;
+}
+
 .leaflet-control-zoom {
   border: 1px solid rgba(255, 255, 255, 0.12) !important;
   border-radius: 10px !important;
