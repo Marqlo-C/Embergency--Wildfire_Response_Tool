@@ -189,13 +189,18 @@ html {
 }
 
 .leaflet-control-scale-line {
-  background: rgba(8, 9, 12, 0.85) !important;
-  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  background: rgba(6, 7, 10, 0.88) !important;
+  backdrop-filter: blur(12px);
+  border: 1.5px solid rgba(255, 255, 255, 0.55) !important;
   border-top: none !important;
-  color: #e4e4e7 !important;
+  color: #fafafa !important;
   font-family: 'JetBrains Mono', monospace !important;
-  font-size: 10px !important;
-  padding: 1px 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  padding: 2px 8px !important;
+  border-radius: 0 0 6px 6px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
 }
 
 .leaflet-popup-content-wrapper {

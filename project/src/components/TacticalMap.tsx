@@ -303,10 +303,10 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         const midLon = (data.city.lon + data.fire.lon) / 2;
         const distBadge = L.divIcon({
           className: '',
-          iconSize: [68, 22],
-          iconAnchor: [34, 11],
+          iconSize: [80, 26],
+          iconAnchor: [40, 13],
           html: `
-            <div style="display:inline-flex;align-items:center;justify-content:center;width:68px;height:22px;border-radius:6px;background:rgba(8,9,12,0.92);border:1px solid rgba(255,122,61,0.5);color:#FDBA74;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:600;box-shadow:0 4px 12px rgba(0,0,0,0.5);">
+            <div style="display:inline-flex;align-items:center;justify-content:center;min-width:74px;height:26px;padding:0 10px;border-radius:9999px;background:rgba(6,7,10,0.88);backdrop-filter:blur(12px);border:1px solid rgba(255,122,61,0.65);color:#FFF7ED;font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:700;letter-spacing:0.01em;box-shadow:0 6px 18px rgba(0,0,0,0.75);white-space:nowrap;">
               ${data.fire.distanceMiles} mi
             </div>
           `,
