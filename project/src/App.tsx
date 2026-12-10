@@ -5,9 +5,7 @@ import {
   Loader2,
   LocateFixed,
   Volume2,
-  ShieldAlert,
-  ShieldCheck,
-  Compass,
+  Siren,
   Wind,
 } from 'lucide-react';
 import { EmberCanvas } from './components/EmberCanvas';
@@ -55,7 +53,6 @@ export function App() {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alarmActive, setAlarmActive] = useState(false);
-  const [cachedAt, setCachedAt] = useState<string | null>(null);
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
   const [contactOpen, setContactOpen] = useState(false);
 
@@ -90,12 +87,11 @@ export function App() {
       setData(result);
       setSelectedTowerId(null);
       setActiveScenario(params.scenario ?? null);
-      setCachedAt(cacheCorridorBrief(result));
+      cacheCorridorBrief(result);
     } catch {
       const cached = loadCachedCorridorBrief();
       if (cached && !data) {
         setData(cached.data);
-        setCachedAt(cached.savedAt);
         setError('Offline mode: showing your last cached corridor brief.');
       } else {
         setError('Network error while contacting telemetry proxy. Please try again.');
@@ -179,8 +175,7 @@ export function App() {
     );
   };
 
-  const isEmergency =
-    data && (data.threat.level === 'critical' || data.threat.level === 'high');
+  const liveNwsAlerts = (data?.alerts || []).filter((a) => !a.isHistorical);
 
   const ambientGlow =
     data?.threat.level === 'critical'
@@ -386,74 +381,26 @@ export function App() {
         </div>
       </header>
 
-      <main id="top" className="relative z-10 mx-auto max-w-[1600px] px-4 pb-8 pt-4 sm:px-6">
+      <main id="top" className="relative z-10 mx-auto max-w-[1600px] px-4 pb-4 pt-3.5 sm:px-6">
         {/* Error Alert */}
         {error && (
           <div
             role="alert"
-            className="mb-4 flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2.5 text-xs text-red-200"
+            className="mb-3 flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2 text-xs text-red-200"
           >
             <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
             <span>{error}</span>
           </div>
         )}
 
-        {/* Adaptive Status Strip: Fire Alert vs Calm All Clear */}
-        {data && isEmergency && (
-          <div
-            className={`mb-4 flex flex-col justify-between gap-2 rounded-xl border px-4 py-2.5 sm:flex-row sm:items-center ${
-              alarmActive
-                ? 'alarm-banner-active border-red-500 bg-red-950/75'
-                : data.threat.level === 'critical'
-                  ? 'border-red-500/40 bg-red-950/35'
-                  : 'border-orange-500/35 bg-orange-950/25'
-            }`}
-          >
-            <div className="flex items-center gap-2.5 text-[13px] leading-snug">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                {data.mode === 'demo' && (
-                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
-                    Replay
-                  </span>
-                )}
-                <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-red-200">
-                  {data.threat.label} · {data.guidance.commsWindow.label}
-                </span>
-                <span className="hidden text-zinc-500 sm:inline">|</span>
-                <span className="text-zinc-200">
-                  {data.fire?.name} ({data.fire?.distanceMiles} mi)
-                </span>
-              </div>
-            </div>
-
-            {data.guidance.evacuationLabel && (
-              <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-xs font-semibold text-emerald-300 sm:self-auto">
-                <Compass className="h-3.5 w-3.5" />
-                Head {data.guidance.evacuationLabel} · {data.guidance.evacuationBearingDeg}°
-              </span>
-            )}
-          </div>
-        )}
-
-        {data && data.threat.level === 'clear' && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-950/20 px-4 py-2.5 text-[13px]">
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-emerald-300">
-                All Clear
-              </span>
-              <span className="hidden text-zinc-600 sm:inline">|</span>
-              <span className="text-zinc-300">
-                No active wildfires within 150 miles of {data.city.name} ·{' '}
-                {data.comms.sectors.length} nearby FCC cell towers normal
-              </span>
-            </div>
-            {data.airQuality && (
-              <span className="font-mono-tech text-xs text-emerald-300/90">
-                AQI {data.airQuality.epaAqi} · {data.airQuality.category}
-              </span>
-            )}
+        {/* Official Live NWS Alert Banner (only shown when a real NWS warning is active) */}
+        {liveNwsAlerts.length > 0 && (
+          <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-red-500/45 bg-red-950/45 px-4 py-2 text-xs text-red-100">
+            <Siren className="h-4 w-4 shrink-0 text-red-400" />
+            <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
+              NWS {liveNwsAlerts[0].event}
+            </span>
+            <span className="truncate text-zinc-200">{liveNwsAlerts[0].headline}</span>
           </div>
         )}
 
@@ -467,7 +414,7 @@ export function App() {
             />
           </div>
 
-          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-[calc(100vh-180px)] lg:min-h-[600px]">
+          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-[calc(100vh-146px)] lg:min-h-[580px]">
             {/* Pinned Threat Header */}
             {data ? (
               <div className="border-b border-white/[0.08] p-5">
@@ -577,7 +524,7 @@ export function App() {
             <div className="flex-1 overflow-y-auto">
               {data ? (
                 activeTab === 'act' ? (
-                  <ActionDeck data={data} cachedAt={cachedAt} />
+                  <ActionDeck data={data} />
                 ) : activeTab === 'infra' ? (
                   <InfrastructurePanel
                     towers={data.comms.sectors}

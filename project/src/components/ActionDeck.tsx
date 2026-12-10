@@ -6,9 +6,7 @@ import {
   PhoneCall,
   CheckSquare,
   Square,
-  WifiOff,
   Navigation,
-  Siren,
   Share2,
   Volume2,
   Square as StopIcon,
@@ -23,43 +21,19 @@ import { isSpeechSupported, speakBrief, stopSpeaking } from '../utils/voiceBrief
 
 interface ActionDeckProps {
   data: LookupResult;
-  cachedAt: string | null;
 }
 
 const CHECKLIST_STORAGE_KEY = 'embergency:pre-blackout-checklist:v1';
 
 const CHECKLIST_ITEMS = [
-  {
-    id: 'sms-pin',
-    label: 'Text GPS pin & direction to an out-of-area contact',
-    sub: 'SMS clears congested towers faster than voice calls',
-  },
-  {
-    id: 'offline-brief',
-    label: 'Save this offline escape brief before signal drops',
-    sub: 'Includes fire vector, NOAA radio bands & emergency numbers',
-  },
-  {
-    id: 'low-power',
-    label: 'Enable Low Power Mode & Wi-Fi Calling on all devices',
-    sub: 'Extends battery if regional power (PSPS) shuts off',
-  },
-  {
-    id: 'sat-radio',
-    label: 'Stage NOAA Weather Radio (162.400–162.550 MHz) / Satellite SOS',
-    sub: 'Backup channel if local cellular backhaul fails',
-  },
-  {
-    id: 'go-bag',
-    label: 'Load vehicle facing outward; verify official Genasys / CAL FIRE zone',
-    sub: 'Do not wait for a late alert if smoke or embers arrive',
-  },
+  { id: 'sms-pin', label: 'Text GPS pin to an out-of-area contact' },
+  { id: 'offline-brief', label: 'Save offline escape brief before signal drops' },
+  { id: 'low-power', label: 'Enable Low Power Mode & Wi-Fi Calling' },
+  { id: 'sat-radio', label: 'Prep Satellite SOS or NOAA Radio (162.400–162.550 MHz)' },
+  { id: 'go-bag', label: 'Park facing outward & confirm official evacuation zone' },
 ];
 
-export function ActionDeck({
-  data,
-  cachedAt,
-}: ActionDeckProps) {
+export function ActionDeck({ data }: ActionDeckProps) {
   const [copied, setCopied] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [checked, setChecked] = useState<Record<string, boolean>>(() => {
@@ -127,50 +101,17 @@ export function ActionDeck({
   const primaryRouteUrl = primaryHospital
     ? `https://www.google.com/maps/dir/?api=1&origin=${data.city.lat},${data.city.lon}&destination=${primaryHospital.lat},${primaryHospital.lon}&travelmode=driving`
     : null;
-  const liveNwsAlerts = (data.alerts || []).filter((a) => !a.isHistorical);
 
   return (
     <div className="divide-y divide-white/[0.08]">
-      {/* Official Live NWS Alerts (when active for this exact coordinate) */}
-      {liveNwsAlerts.length > 0 && (
-        <div className="bg-red-950/40 px-5 py-3.5">
-          {liveNwsAlerts.slice(0, 2).map((alert) => (
-            <div key={alert.id} className="flex items-start gap-2.5">
-              <Siren className="mt-0.5 h-4 w-4 shrink-0 text-red-400" />
-              <div className="min-w-0">
-                <p className="text-xs font-semibold text-red-200">
-                  Official NWS Alert: {alert.event}
-                </p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-300">
-                  {alert.headline}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* 1. Comms Status */}
       <div className="p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="font-display text-[15px] font-semibold text-white">
-              {commsWindow.label}
-            </h3>
-            <p className="mt-1 text-[13px] leading-relaxed text-zinc-300">
-              {commsWindow.detail}
-            </p>
-          </div>
-          {cachedAt && (
-            <span
-              title={`Cached locally at ${new Date(cachedAt).toLocaleTimeString()}`}
-              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-mono-tech text-[10px] text-zinc-400"
-            >
-              <WifiOff className="h-3 w-3 text-emerald-400" />
-              Cached
-            </span>
-          )}
-        </div>
+        <h3 className="font-display text-[15px] font-semibold text-white">
+          {commsWindow.label}
+        </h3>
+        <p className="mt-1 text-[13px] leading-relaxed text-zinc-300">
+          {commsWindow.detail}
+        </p>
       </div>
 
       {/* 2. Streamlined Emergency Actions: 2 Primary CTAs + Quiet Utility Row */}
@@ -287,7 +228,7 @@ export function ActionDeck({
           </span>
         </div>
 
-        <ul className="mt-3 space-y-2">
+        <ul className="mt-2.5 space-y-1.5">
           {CHECKLIST_ITEMS.map((item) => {
             const isDone = Boolean(checked[item.id]);
             return (
@@ -302,31 +243,18 @@ export function ActionDeck({
                   ) : (
                     <Square className="mt-0.5 h-4 w-4 shrink-0 text-zinc-500 group-hover:text-zinc-300" />
                   )}
-                  <div>
-                    <p
-                      className={`text-xs font-medium leading-snug ${
-                        isDone ? 'text-zinc-500 line-through' : 'text-zinc-200'
-                      }`}
-                    >
-                      {item.label}
-                    </p>
-                    <p className="text-[11px] text-zinc-500">{item.sub}</p>
-                  </div>
+                  <span
+                    className={`text-xs leading-snug ${
+                      isDone ? 'text-zinc-500 line-through' : 'text-zinc-200'
+                    }`}
+                  >
+                    {item.label}
+                  </span>
                 </button>
               </li>
             );
           })}
         </ul>
-
-        {/* Compact Offline Signal Backup Reference */}
-        <div className="mt-4 border-t border-white/[0.06] pt-3.5 text-[11px] leading-relaxed text-zinc-400">
-          <p className="font-semibold text-zinc-200">If Cell Bars Disappear</p>
-          <p className="mt-1">
-            Use SMS over voice, step into clear sky for Satellite SOS, or tune NOAA
-            Weather Radio{' '}
-            <span className="font-mono-tech text-zinc-200">162.400–162.550 MHz</span>.
-          </p>
-        </div>
       </div>
     </div>
   );

@@ -432,7 +432,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
 
   return (
     <div
-      className={`panel-surface relative flex h-[480px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-180px)] lg:min-h-[600px] ${
+      className={`panel-surface relative flex h-[480px] flex-col overflow-hidden rounded-2xl lg:h-[calc(100vh-146px)] lg:min-h-[580px] ${
         basemap === 'satellite' ? 'map-mode-satellite' : 'map-mode-dark'
       }`}
     >
