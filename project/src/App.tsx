@@ -4,6 +4,7 @@ import {
   Flame,
   AlertCircle,
   Loader2,
+  Github,
   LocateFixed,
   Volume2,
   VolumeX,
@@ -267,6 +268,17 @@ export function App() {
                 </>
               )}
             </button>
+
+            <a
+              href="https://github.com/Marqlo-C/Embergency"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Embergency GitHub repository"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#101217] px-2.5 py-1.5 text-xs font-medium text-zinc-300 transition hover:border-white/25 hover:text-white"
+            >
+              <Github className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">GitHub</span>
+            </a>
           </div>
         </div>
 
