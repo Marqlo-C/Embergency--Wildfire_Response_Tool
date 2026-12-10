@@ -6,7 +6,6 @@ import {
   Check,
   Download,
   PhoneCall,
-  Compass,
   CheckSquare,
   Square,
   WifiOff,
@@ -110,8 +109,7 @@ export function ActionDeck({
   };
 
   const completedCount = CHECKLIST_ITEMS.filter((item) => checked[item.id]).length;
-  const { commsWindow, evacuationLabel, evacuationBearingDeg, downwindTowardCity } =
-    data.guidance;
+  const { commsWindow } = data.guidance;
   const primaryHospital = data.safeHavens?.[0] ?? null;
   const primaryRouteUrl = primaryHospital
     ? `https://www.google.com/maps/dir/?api=1&origin=${data.city.lat},${data.city.lon}&destination=${primaryHospital.lat},${primaryHospital.lon}&travelmode=driving`
@@ -171,30 +169,6 @@ export function ActionDeck({
             </span>
           )}
         </div>
-
-        {evacuationLabel && (
-          <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3.5">
-            <div className="flex items-center gap-2.5">
-              <Compass className="h-4 w-4 text-emerald-400" />
-              <div>
-                <p className="text-xs font-medium text-zinc-200">
-                  Safe Exit:{' '}
-                  <span className="font-semibold text-emerald-300">
-                    Head {evacuationLabel}
-                  </span>
-                </p>
-                <p className="text-[11px] text-zinc-400">
-                  {downwindTowardCity
-                    ? 'Angled away from downwind ember-cast plume'
-                    : 'Direct opposite vector from wildfire epicenter'}
-                </p>
-              </div>
-            </div>
-            <span className="font-mono-tech text-xs font-semibold tabular-nums text-emerald-300">
-              {evacuationBearingDeg}°
-            </span>
-          </div>
-        )}
       </div>
 
       {/* 2. Immediate Pre-Blackout Actions */}

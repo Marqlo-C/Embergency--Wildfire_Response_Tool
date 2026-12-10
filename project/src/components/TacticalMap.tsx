@@ -421,11 +421,6 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           <span className="font-mono-tech text-[11px] uppercase tracking-wider text-zinc-200">
             Corridor Map
           </span>
-          {data?.fire && (
-            <span className="ml-1 rounded bg-[#FF5420]/15 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#FF7A3D]">
-              {data.fire.distanceMiles} mi
-            </span>
-          )}
         </div>
 
         <div className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
@@ -563,11 +558,6 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             Hospital
           </span>
         </div>
-        {data?.fire && (
-          <span className="font-mono-tech text-[10px] text-zinc-500">
-            {data.fire.distanceMiles} mi fire vector
-          </span>
-        )}
       </div>
     </div>
   );

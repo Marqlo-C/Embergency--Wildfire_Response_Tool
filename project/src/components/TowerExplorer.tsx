@@ -271,7 +271,7 @@ export function TowerExplorer({
       {/* Right: Smoke & Air Quality + If Signal Drops Playbook */}
       <div className="flex flex-col divide-y divide-white/[0.08] overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5">
         {airQuality && aqiStyle && (
-          <div className="p-5">
+          <div id="smoke-air-quality" className="scroll-mt-28 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Wind className="h-4 w-4 shrink-0 text-sky-400" />

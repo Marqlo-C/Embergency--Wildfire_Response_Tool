@@ -9,8 +9,6 @@ import {
   ShieldAlert,
   ShieldCheck,
   AlertTriangle,
-  MessageSquareWarning,
-  Download,
   Compass,
   Wind,
 } from 'lucide-react';
@@ -29,9 +27,7 @@ import {
 } from './types/telemetry';
 import { emergencyAlarm } from './utils/alarmAudio';
 import {
-  buildSmsHref,
   cacheCorridorBrief,
-  downloadOfflineBrief,
   loadCachedCorridorBrief,
 } from './utils/offlineBrief';
 
@@ -251,9 +247,15 @@ export function App() {
           {/* Right controls */}
           <div className="order-2 flex items-center gap-2 md:order-3">
             {data?.airQuality && (
-              <span
-                title={`EPA Air Quality Index: ${data.airQuality.epaAqi} (${data.airQuality.category})`}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono-tech text-[11px] font-medium sm:gap-1.5 sm:px-2.5 sm:text-xs ${
+              <button
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById('smoke-air-quality')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }
+                title={`Jump to Smoke & Air Quality details (${data.airQuality.category})`}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono-tech text-[11px] font-medium transition hover:brightness-110 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                   data.airQuality.epaAqi > 150
                     ? 'border-red-500/40 bg-red-500/15 text-red-200'
                     : data.airQuality.epaAqi > 100
@@ -263,7 +265,7 @@ export function App() {
               >
                 <Wind className="h-3.5 w-3.5" />
                 AQI {data.airQuality.epaAqi}
-              </span>
+              </button>
             )}
 
             <button
@@ -404,10 +406,10 @@ export function App() {
           </div>
         )}
 
-        {/* Active Emergency Action Strip (only when threat is Critical or High) */}
+        {/* Active Emergency Status Strip (pure directive — actions live in the right panel) */}
         {isEmergency && data && (
           <div
-            className={`mb-4 flex flex-col justify-between gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center ${
+            className={`mb-4 flex items-center gap-3 rounded-xl border px-4 py-2.5 ${
               alarmActive
                 ? 'alarm-banner-active border-red-500 bg-red-950/75'
                 : data.threat.level === 'critical'
@@ -415,43 +417,23 @@ export function App() {
                   : 'border-orange-500/35 bg-orange-950/25'
             }`}
           >
-            <div className="flex items-start gap-3 sm:items-center">
-              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-400 sm:mt-0" />
-              <div className="text-xs leading-relaxed">
-                {data.mode === 'demo' && (
-                  <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
-                    Historical Demo
-                  </span>
-                )}
-                <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
-                  {data.threat.label} · {data.guidance.commsWindow.label}
+            <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
+            <div className="text-xs leading-relaxed">
+              {data.mode === 'demo' && (
+                <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
+                  Historical Demo
                 </span>
-                <span className="mx-2 text-zinc-500">|</span>
-                <span className="text-zinc-200">
-                  {data.fire?.name} ({data.fire?.distanceMiles} mi).
-                  {data.guidance.evacuationLabel
-                    ? ` Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
-                    : ''}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center gap-2">
-              <a
-                href={buildSmsHref(data)}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#FF5420] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#e54819]"
-              >
-                <MessageSquareWarning className="h-3.5 w-3.5" />
-                Send SOS SMS
-              </a>
-              <button
-                type="button"
-                onClick={() => downloadOfflineBrief(data)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.12]"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Offline Brief
-              </button>
+              )}
+              <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
+                {data.threat.label} · {data.guidance.commsWindow.label}
+              </span>
+              <span className="mx-2 text-zinc-500">|</span>
+              <span className="text-zinc-200">
+                {data.fire?.name} ({data.fire?.distanceMiles} mi).
+                {data.guidance.evacuationLabel
+                  ? ` Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
+                  : ''}
+              </span>
             </div>
           </div>
         )}
