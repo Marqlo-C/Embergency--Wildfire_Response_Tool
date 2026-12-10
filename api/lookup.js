@@ -6,7 +6,7 @@
 const SCENARIOS = {
   paradise: {
     id: 'paradise',
-    label: 'Camp Fire (2018 Historical)',
+    label: 'Camp Fire · 2018',
     city: {
       name: 'Paradise',
       state: 'CA',
@@ -44,7 +44,7 @@ const SCENARIOS = {
   },
   palisades: {
     id: 'palisades',
-    label: 'Palisades Corridor (Sim)',
+    label: 'Palisades · 2025',
     city: {
       name: 'Pacific Palisades',
       state: 'CA',
@@ -82,7 +82,7 @@ const SCENARIOS = {
   },
   lahaina: {
     id: 'lahaina',
-    label: 'Lahaina (2023 Historical)',
+    label: 'Lahaina · 2023',
     city: {
       name: 'Lahaina',
       state: 'HI',

@@ -354,9 +354,9 @@ export function App() {
               className="mx-1 h-4 w-px shrink-0 bg-white/10"
             />
 
-            {/* Group 2: Historical Replays (chronological) */}
+            {/* Group 2: Replays (chronological) */}
             <span className="shrink-0 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
-              Historical Replays
+              Replays
             </span>
             {SCENARIO_PRESETS.map((preset) => {
               const isActive = activeScenario === preset.id;
@@ -414,7 +414,7 @@ export function App() {
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {data.mode === 'demo' && (
                   <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
-                    Historical Demo
+                    Replay
                   </span>
                 )}
                 <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-red-200">
