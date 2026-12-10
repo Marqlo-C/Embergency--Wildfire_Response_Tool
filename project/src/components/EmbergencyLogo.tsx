@@ -5,54 +5,24 @@ interface EmbergencyLogoProps {
 export function EmbergencyLogo({ compact = false }: EmbergencyLogoProps) {
   return (
     <span className="group inline-flex items-center gap-2.5 select-none">
-      {/* Unboxed Architectural Ember-Beacon Monolith */}
+      {/* 01 · Signal Monolith — ascending slanted cell-signal / ember bars */}
       <svg
         width="26"
-        height="26"
-        viewBox="0 0 28 28"
+        height="22"
+        viewBox="0 0 26 24"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="shrink-0 transition-transform duration-300 group-hover:scale-[1.04]"
+        className="shrink-0 transition-transform duration-300 group-hover:translate-x-[1px]"
         aria-hidden="true"
       >
-        <defs>
-          <linearGradient id="emberCore" x1="14" y1="9" x2="14" y2="23" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#FF8A4C" />
-            <stop offset="55%" stopColor="#FF5420" />
-            <stop offset="100%" stopColor="#D92D16" />
-          </linearGradient>
-        </defs>
-
-        {/* Outer architectural beacon diamond (split at top apex like a broadcast spire) */}
-        <path
-          d="M11.6 6.2L5 17.6L14 25.5L23 17.6L16.4 6.2"
-          stroke="#F4F4F5"
-          strokeWidth="1.9"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
-        />
-        {/* Apex signal spire dot */}
-        <rect x="13" y="2.2" width="2" height="3.2" fill="#FF5420" />
-
-        {/* Inner incandescent ember facet */}
-        <path
-          d="M14 9.8L18.4 17.3L14 21.4L9.6 17.3L14 9.8Z"
-          fill="url(#emberCore)"
-        />
-        {/* Precision specular core highlight */}
-        <path
-          d="M14 13.4L15.8 16.7L14 18.4L12.2 16.7L14 13.4Z"
-          fill="#FFF7ED"
-          fillOpacity="0.92"
-        />
+        <path d="M2.5 19.5L4.9 13.5H8.3L5.9 19.5H2.5Z" fill="#A1A1AA" />
+        <path d="M9.7 19.5L13.3 9.5H16.7L13.1 19.5H9.7Z" fill="#F4F4F5" />
+        <path d="M16.9 19.5L21.7 5.5H25.1L20.3 19.5H16.9Z" fill="#FF5420" />
       </svg>
 
       {!compact && (
-        <span
-          className="text-[19px] font-bold tracking-[-0.04em] text-[#FAFAFA]"
-          style={{ fontFamily: "'Syne', 'Space Grotesk', sans-serif" }}
-        >
-          embergency
+        <span className="font-display text-[15px] font-bold tracking-[0.16em] text-[#FAFAFA]">
+          EMBERGENCY
         </span>
       )}
     </span>
