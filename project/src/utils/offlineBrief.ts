@@ -72,6 +72,18 @@ export function buildOfflineEscapeText(data: LookupResult): string {
     );
   }
 
+  if (data.safeHavens && data.safeHavens.length > 0) {
+    const h = data.safeHavens[0];
+    lines.push(
+      '--- NEAREST SAFE HOSPITAL ---',
+      `Facility:        ${h.name}`,
+      `Address:         ${h.address}`,
+      `Distance:        ${h.distanceFromCityMiles} miles (${h.awayFromFire ? 'away from fire' : 'nearest acute care'})`,
+      `Phone:           ${h.phone || 'Dial 911'}`,
+      ''
+    );
+  }
+
   lines.push(
     '--- IF CELL TOWERS FAIL ---',
     '1. Switch to SMS (text uses far less bandwidth than voice calls).',

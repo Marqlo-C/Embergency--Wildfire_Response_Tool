@@ -27,6 +27,36 @@ export interface FireInfo {
   distanceMiles: number;
   corridorAddress: string;
   source?: string | null;
+  perimeterRings?: [number, number][][];
+}
+
+export interface OfficialAlert {
+  id: string;
+  event: string;
+  severity: string;
+  urgency: string;
+  headline: string;
+  instruction: string | null;
+  expires: string | null;
+  sender: string;
+  isHistorical: boolean;
+}
+
+export interface SafeHaven {
+  id: string;
+  name: string;
+  kind: 'Hospital';
+  address: string;
+  phone: string | null;
+  beds: number | null;
+  trauma: string | null;
+  helipad: boolean;
+  lat: number;
+  lon: number;
+  distanceFromCityMiles: number;
+  distanceFromFireMiles: number | null;
+  awayFromFire: boolean;
+  source: string;
 }
 
 export interface ThreatAssessment {
@@ -102,6 +132,8 @@ export interface LookupResult {
   city: CityInfo;
   weather: WeatherInfo | null;
   airQuality: AirQualityInfo | null;
+  alerts: OfficialAlert[];
+  safeHavens: SafeHaven[];
   fire: FireInfo | null;
   threat: ThreatAssessment;
   guidance: GuidanceInfo;

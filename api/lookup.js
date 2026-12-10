@@ -459,6 +459,164 @@ function airQualityAdvice(category) {
   }
 }
 
+async function fetchNwsAlerts(lat, lon) {
+  const url = `https://api.weather.gov/alerts/active?point=${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5500);
+  try {
+    const response = await fetch(url, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'Embergency/1.0 (wildfire-comms-app)',
+        Accept: 'application/geo+json',
+      },
+    });
+    if (!response.ok) return [];
+    const data = await response.json().catch(() => null);
+    if (!Array.isArray(data?.features)) return [];
+
+    return data.features.slice(0, 5).map((f) => {
+      const p = f.properties || {};
+      return {
+        id: f.id || p.id || `${p.event}-${p.sent}`,
+        event: p.event || 'Weather Alert',
+        severity: p.severity || 'Moderate',
+        urgency: p.urgency || 'Expected',
+        headline: p.headline || p.event || 'Official NWS Alert',
+        instruction: p.instruction || p.description?.slice(0, 260) || null,
+        expires: p.expires || null,
+        sender: p.senderName || 'National Weather Service',
+        isHistorical: false,
+      };
+    });
+  } catch {
+    return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function fetchNifcPerimeterRings(fireLat, fireLon) {
+  const params = new URLSearchParams({
+    where: '1=1',
+    geometry: `${fireLon},${fireLat}`,
+    geometryType: 'esriGeometryPoint',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    distance: '12000',
+    units: 'esriSRUnit_Meter',
+    outFields: 'poly_IncidentName,poly_GISAcres',
+    returnGeometry: 'true',
+    outSR: '4326',
+    geometryPrecision: '4',
+    maxAllowableOffset: '0.0012',
+    resultRecordCount: '3',
+    f: 'json',
+  });
+  const url = `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_Current/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 6000);
+  if (!res.ok || !Array.isArray(res.data?.features) || res.data.features.length === 0) {
+    return [];
+  }
+
+  const rings = [];
+  const feat = res.data.features[0];
+  const rawRings = feat.geometry?.rings;
+  if (Array.isArray(rawRings)) {
+    // Keep up to 3 largest rings so payload stays fast
+    const sorted = [...rawRings].sort((a, b) => b.length - a.length).slice(0, 3);
+    for (const ring of sorted) {
+      if (ring.length >= 4) {
+        rings.push(ring.map(([lon, lat]) => [Number(lat.toFixed(4)), Number(lon.toFixed(4))]));
+      }
+    }
+  }
+  return rings;
+}
+
+async function fetchSafeHavens(city, fire) {
+  const params = new URLSearchParams({
+    where: "STATUS='OPEN' AND TYPE='GENERAL ACUTE CARE'",
+    geometry: `${city.lon},${city.lat}`,
+    geometryType: 'esriGeometryPoint',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    distance: '48000',
+    units: 'esriSRUnit_Meter',
+    outFields: 'OBJECTID_1,NAME,ADDRESS,CITY,STATE,TELEPHONE,BEDS,TRAUMA,HELIPAD',
+    returnGeometry: 'true',
+    outSR: '4326',
+    resultRecordCount: '20',
+    f: 'json',
+  });
+  const url = `https://services.arcgis.com/XG15cJAlne2vxtgt/arcgis/rest/services/Hospitals_hifld/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 6000);
+  if (!res.ok || !Array.isArray(res.data?.features)) {
+    return [];
+  }
+
+  const cityToFire = fire
+    ? haversineMiles(city.lat, city.lon, fire.lat, fire.lon)
+    : null;
+
+  const havens = [];
+  for (const feat of res.data.features) {
+    const lon = feat.geometry?.x;
+    const lat = feat.geometry?.y;
+    if (typeof lat !== 'number' || typeof lon !== 'number') continue;
+    const a = feat.attributes || {};
+    const distFromCity = Number(haversineMiles(city.lat, city.lon, lat, lon).toFixed(1));
+    const distFromFire = fire
+      ? Number(haversineMiles(lat, lon, fire.lat, fire.lon).toFixed(1))
+      : null;
+
+    // Safer direction = hospital is farther from the fire than the user's city is
+    const awayFromFire =
+      distFromFire !== null && cityToFire !== null
+        ? distFromFire > cityToFire + 1.5
+        : true;
+
+    const cleanName = (a.NAME || 'Medical Center')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const cleanCity = (a.CITY || '')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const cleanAddr = (a.ADDRESS || '')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase());
+    const phone =
+      a.TELEPHONE && a.TELEPHONE !== 'NOT AVAILABLE' ? a.TELEPHONE : null;
+    const trauma =
+      a.TRAUMA && a.TRAUMA !== 'NOT AVAILABLE' ? a.TRAUMA : null;
+
+    havens.push({
+      id: `hosp-${a.OBJECTID_1 || `${lat.toFixed(4)},${lon.toFixed(4)}`}`,
+      name: cleanName,
+      kind: 'Hospital',
+      address: [cleanAddr, cleanCity, a.STATE].filter(Boolean).join(', '),
+      phone,
+      beds: typeof a.BEDS === 'number' && a.BEDS > 0 ? a.BEDS : null,
+      trauma,
+      helipad: a.HELIPAD === 'Y',
+      lat: Number(lat.toFixed(5)),
+      lon: Number(lon.toFixed(5)),
+      distanceFromCityMiles: distFromCity,
+      distanceFromFireMiles: distFromFire,
+      awayFromFire,
+      source: 'HIFLD',
+    });
+  }
+
+  // Prioritize hospitals away from the fire, then closest to the city
+  havens.sort((a, b) => {
+    if (a.awayFromFire !== b.awayFromFire) return a.awayFromFire ? -1 : 1;
+    return a.distanceFromCityMiles - b.distanceFromCityMiles;
+  });
+
+  return havens.slice(0, 5);
+}
+
 async function fetchFccCellTowers(centerLat, centerLon, fire, radiusMeters = 26000) {
   const params = new URLSearchParams({
     where: '1=1',
@@ -563,12 +721,13 @@ async function formatScenarioResponse(scenario, notice = null) {
     threat.level
   );
 
-  // Pull real physical FCC cell towers around this corridor
+  // Pull real physical FCC cell towers & real open acute-care hospitals for this corridor
   const midLat = (scenario.city.lat + scenario.fire.lat) / 2;
   const midLon = (scenario.city.lon + scenario.fire.lon) / 2;
-  const realTowers = await fetchFccCellTowers(midLat, midLon, fireWithDist, 28000).catch(
-    () => []
-  );
+  const [realTowers, safeHavens] = await Promise.all([
+    fetchFccCellTowers(midLat, midLon, fireWithDist, 28000).catch(() => []),
+    fetchSafeHavens(scenario.city, fireWithDist).catch(() => []),
+  ]);
   const sectors =
     realTowers.length > 0
       ? realTowers
@@ -580,6 +739,22 @@ async function formatScenarioResponse(scenario, notice = null) {
           threat.level
         );
 
+  const historicalAlert = {
+    id: `hist-${scenario.id}`,
+    event:
+      threat.level === 'critical'
+        ? 'Red Flag Warning & Evacuation Advisory'
+        : 'Fire Weather Watch',
+    severity: threat.level === 'critical' ? 'Extreme' : 'Severe',
+    urgency: 'Immediate',
+    headline: `${scenario.label}: High-wind wildfire threat along ${scenario.city.name} corridor.`,
+    instruction:
+      'Simulated historical event alert. In a real wildfire, follow official NWS, CAL FIRE, and local sheriff evacuation orders immediately.',
+    expires: null,
+    sender: 'Historical Scenario Advisory',
+    isHistorical: true,
+  };
+
   return {
     mode: 'demo',
     scenarioId: scenario.id,
@@ -588,7 +763,12 @@ async function formatScenarioResponse(scenario, notice = null) {
     city: scenario.city,
     weather: weatherWithDir,
     airQuality: scenario.airQuality,
-    fire: fireWithDist,
+    alerts: [historicalAlert],
+    safeHavens,
+    fire: {
+      ...fireWithDist,
+      perimeterRings: [],
+    },
     threat,
     guidance,
     comms: {
@@ -978,16 +1158,25 @@ module.exports = async function handler(req, res) {
 
     const guidance = computeGuidance(city, fire, weather, threat.level);
 
-    // 4. Query real FCC / HIFLD cellular towers around the fire (or city if clear)
+    // 4. Fetch real FCC cell towers, real NWS active alerts, real HIFLD hospitals, and real NIFC fire perimeter in parallel
     const towerCenterLat = fire ? (fire.lat + city.lat) / 2 : city.lat;
     const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
     const towerRadius = fire ? 28000 : 18000;
-    const realTowers = await fetchFccCellTowers(
-      towerCenterLat,
-      towerCenterLon,
-      fire,
-      towerRadius
-    ).catch(() => []);
+
+    const [realTowers, alerts, safeHavens, perimeterRings] = await Promise.all([
+      fetchFccCellTowers(towerCenterLat, towerCenterLon, fire, towerRadius).catch(
+        () => []
+      ),
+      fetchNwsAlerts(city.lat, city.lon).catch(() => []),
+      fetchSafeHavens(city, fire).catch(() => []),
+      fire
+        ? fetchNifcPerimeterRings(fire.lat, fire.lon).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    if (fire) {
+      fire.perimeterRings = perimeterRings;
+    }
 
     const sectors =
       realTowers.length > 0
@@ -1031,6 +1220,8 @@ module.exports = async function handler(req, res) {
       city,
       weather,
       airQuality,
+      alerts,
+      safeHavens,
       fire,
       threat,
       guidance,

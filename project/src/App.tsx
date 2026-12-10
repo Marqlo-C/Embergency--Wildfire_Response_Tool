@@ -24,7 +24,6 @@ import { TowerExplorer } from './components/TowerExplorer';
 import { ContactModal } from './components/ContactModal';
 import {
   SCENARIO_PRESETS,
-  type CommsSector,
   type LookupResult,
   type ThreatLevel,
 } from './types/telemetry';
@@ -514,20 +513,21 @@ export function App() {
           </aside>
         </section>
 
-        {/* Interactive Real FCC Cell Towers + Smoke & Offline Safety Playbook */}
+        {/* Interactive Real FCC Cell Towers, Hospitals & Smoke Safety */}
         {data && (
           <TowerExplorer
             towers={data.comms.sectors}
             towerSource={data.comms.towerSource}
-            selectedTowerId={selectedTowerId}
-            onSelectTower={(tower: CommsSector) => {
-              setSelectedTowerId(tower.id);
+            safeHavens={data.safeHavens || []}
+            city={data.city}
+            selectedId={selectedTowerId}
+            onSelectPoint={(id: string) => {
+              setSelectedTowerId(id);
               document
                 .getElementById('top')
                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }}
             airQuality={data.airQuality}
-            cityName={data.city.name}
           />
         )}
 

@@ -162,19 +162,37 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           .addTo(group);
       }
 
-      // Heat perimeter zone
-      const heatRadiusMeters = Math.max(
-        1800,
-        Math.min(13000, data.fire.acres ? Math.sqrt(data.fire.acres) * 42 : 3200)
-      );
+      // Actual mapped NIFC fire perimeter polygons (or estimated heat radius circle if unmapped)
+      if (data.fire.perimeterRings && data.fire.perimeterRings.length > 0) {
+        data.fire.perimeterRings.forEach((ring) => {
+          L.polygon(ring, {
+            color: fireColor,
+            weight: 2,
+            fillColor: fireColor,
+            fillOpacity: 0.28,
+          })
+            .bindPopup(
+              `<div style="font-size:12px;line-height:1.45;">
+                <div style="font-weight:600;color:#FF7A3D;">Mapped Fire Perimeter (NIFC)</div>
+                <div>${data.fire?.name}</div>
+              </div>`
+            )
+            .addTo(group);
+        });
+      } else {
+        const heatRadiusMeters = Math.max(
+          1800,
+          Math.min(13000, data.fire.acres ? Math.sqrt(data.fire.acres) * 42 : 3200)
+        );
 
-      L.circle([data.fire.lat, data.fire.lon], {
-        radius: heatRadiusMeters,
-        color: fireColor,
-        weight: 1.5,
-        fillColor: fireColor,
-        fillOpacity: 0.16,
-      }).addTo(group);
+        L.circle([data.fire.lat, data.fire.lon], {
+          radius: heatRadiusMeters,
+          color: fireColor,
+          weight: 1.5,
+          fillColor: fireColor,
+          fillOpacity: 0.16,
+        }).addTo(group);
+      }
 
       // Comms exposure radius
       if (showComms && data.comms.riskRadiusMiles > 0) {
@@ -269,6 +287,36 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           .addTo(group);
 
         towerMarkersRef.current.set(tower.id, marker);
+      });
+    }
+
+    // Render real open acute-care hospitals (Safe Havens)
+    if (data.safeHavens && data.safeHavens.length > 0) {
+      data.safeHavens.forEach((hosp) => {
+        const badgeColor = hosp.awayFromFire ? '#34D399' : '#F59E0B';
+        const mapsUrl = `https://www.google.com/maps/dir/?api=1&origin=${data.city.lat},${data.city.lon}&destination=${hosp.lat},${hosp.lon}&travelmode=driving`;
+        const hospIcon = L.divIcon({
+          className: '',
+          iconSize: [22, 22],
+          iconAnchor: [11, 11],
+          html: `
+            <div style="width:22px;height:22px;border-radius:9999px;background:rgba(16,18,23,0.95);border:1.5px solid ${badgeColor};display:flex;align-items:center;justify-content:center;color:${badgeColor};font-weight:700;font-size:13px;line-height:1;box-shadow:0 0 12px ${badgeColor}55;">+</div>
+          `,
+        });
+
+        const marker = L.marker([hosp.lat, hosp.lon], { icon: hospIcon })
+          .bindPopup(
+            `<div style="font-size:12px;line-height:1.45;max-width:230px;">
+              <div style="font-weight:600;color:${badgeColor};">Hospital · ${hosp.awayFromFire ? 'Away from Fire' : 'Near Fire Corridor'}</div>
+              <div style="font-weight:500;margin-top:2px;">${hosp.name}</div>
+              <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">${hosp.address}</div>
+              <div style="color:#e4e4e7;font-family:monospace;font-size:11px;margin-top:3px;">${hosp.distanceFromCityMiles} mi away${hosp.trauma ? ` · ${hosp.trauma}` : ''}</div>
+              <a href="${mapsUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;margin-top:6px;color:#34D399;font-weight:600;text-decoration:underline;">Open Driving Directions →</a>
+            </div>`
+          )
+          .addTo(group);
+
+        towerMarkersRef.current.set(hosp.id, marker);
       });
     }
 
@@ -374,6 +422,12 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />
           Cell Tower
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-emerald-400 text-[9px] font-bold leading-none text-emerald-400">
+            +
+          </span>
+          Hospital
         </span>
       </div>
     </div>
