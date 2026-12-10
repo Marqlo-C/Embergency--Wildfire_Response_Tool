@@ -3,6 +3,23 @@
 // are never exposed in the client bundle, with graceful fallback to historical
 // / simulated wildfire scenarios when keys are absent or trials expire.
 
+const {
+  osmSettlements,
+  osmReverseName,
+  fetchHospitals,
+  fetchShelters,
+  fetchHotspots,
+  fetchAnimalRefuges,
+  fetchFuelAlongRoute,
+  fetchRoadClosures,
+  fetchLocalAir,
+  mergeCellSites,
+  fetchFireWeather,
+  fetchAlertSignup,
+  fetchFireTrend,
+} = require('./_lib/safety');
+const { localizeEs } = require('./_lib/localize');
+
 const SCENARIOS = {
   paradise: {
     id: 'paradise',
@@ -227,6 +244,11 @@ function angularDiff(a, b) {
   return diff;
 }
 
+function towerSourceLabel(sectors) {
+  const sources = [...new Set(sectors.map((s) => s.source))];
+  return sources.length ? sources.join(' + ') : 'None';
+}
+
 function computeCommsStatus(city, fire, sectors, threatLevel) {
   if (!fire) {
     return {
@@ -235,7 +257,7 @@ function computeCommsStatus(city, fire, sectors, threatLevel) {
       label: 'Cell Signal: Normal',
       detail:
         sectors.length > 0
-          ? `All ${sectors.length} nearby FCC-registered cell towers are outside wildfire danger.`
+          ? `All ${sectors.length} nearby cell towers are outside wildfire danger.`
           : `No active wildfires within 150 miles of ${city.name}.`,
     };
   }
@@ -243,6 +265,16 @@ function computeCommsStatus(city, fire, sectors, threatLevel) {
   const atRisk = sectors.filter((s) => s.status === 'At Risk').length;
   const degraded = sectors.filter((s) => s.status === 'Degraded').length;
   const total = sectors.length;
+
+  if (total === 0 && threatLevel !== 'critical') {
+    return {
+      minutesEstimate: null,
+      status: 'degrading',
+      label: 'No tower data here',
+      detail:
+        'We could not find registered cell towers near this location, so we can\'t judge signal risk. Text your contacts early.',
+    };
+  }
 
   if (atRisk > 0 || threatLevel === 'critical') {
     return {
@@ -254,7 +286,7 @@ function computeCommsStatus(city, fire, sectors, threatLevel) {
           : 'High Cell Outage Risk',
       detail:
         atRisk > 0
-          ? `${atRisk} nearby FCC cell ${atRisk === 1 ? 'tower is' : 'towers are'} within 6 miles of the fire. Send texts now before towers lose power or overload.`
+          ? `${atRisk} nearby cell ${atRisk === 1 ? 'tower is' : 'towers are'} within 6 miles of the fire. Send texts now before towers lose power or overload.`
           : `Fire is ${fire.distanceMiles} miles away under severe wind. Expect precautionary power shutoffs or heavy network congestion.`,
     };
   }
@@ -278,7 +310,7 @@ function computeCommsStatus(city, fire, sectors, threatLevel) {
     label: 'Cell Signal: Normal',
     detail:
       total > 0
-        ? `All ${total} nearby FCC cell towers are outside immediate fire range.`
+        ? `All ${total} nearby cell towers are outside immediate fire range.`
         : 'Regional cell towers are outside immediate fire range.',
   };
 }
@@ -357,6 +389,227 @@ function computeGuidance(city, fire, weather, threatLevel, sectors = []) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Escape route planning
+//
+// Picks real destinations (nearby towns from OpenStreetMap), gets a driving
+// route to each (OSRM), and ranks them by how well they avoid the fire and the
+// wind-driven smoke/ember cone. Falls back to the compass-bearing target when
+// either service is unreachable.
+// ---------------------------------------------------------------------------
+
+function pointInPolygon(lat, lon, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [yi, xi] = poly[i];
+    const [yj, xj] = poly[j];
+    if (yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+
+
+// Settlements of one kind (city/town/village/hamlet) inside a box around a point,
+// via Nominatim's bracketed special-phrase search. More reliable than Overpass,
+// whose public servers are frequently overloaded.
+
+// Candidate destinations: incorporated cities and census-designated places from
+// the Census Bureau's TIGERweb service (keyless and dependable).
+async function fetchCandidatePlaces(city) {
+  const d = 0.6;
+  const envelope = JSON.stringify({
+    xmin: city.lon - d, ymin: city.lat - d, xmax: city.lon + d, ymax: city.lat + d,
+    spatialReference: { wkid: 4326 },
+  });
+  const query = (layer) =>
+    fetchJsonWithTimeout(
+      'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Places_CouSub_ConCity_SubMCD/MapServer/' +
+        `${layer}/query?where=1%3D1&geometry=${encodeURIComponent(envelope)}&geometryType=esriGeometryEnvelope` +
+        '&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=BASENAME,INTPTLAT,INTPTLON,AREALAND' +
+        '&returnGeometry=false&f=json',
+      6000
+    );
+  const [incorporated, cdps] = await Promise.all([query(4), query(5)]);
+  const rows = [
+    ...(incorporated.ok ? incorporated.data?.features || [] : []).map((f) => ({ ...f.attributes, base: 3 })),
+    ...(cdps.ok ? cdps.data?.features || [] : []).map((f) => ({ ...f.attributes, base: 2 })),
+  ];
+  return rows
+    .map((r) => {
+      const lat = Number(r.INTPTLAT);
+      const lon = Number(r.INTPTLON);
+      return {
+        name: r.BASENAME,
+        lat,
+        lon,
+        // Land area stands in for size: bigger places tend to have shelters and services.
+        weight: r.base + Math.log10(Math.max(1, Number(r.AREALAND) || 1)) / 4,
+        milesFromCity: haversineMiles(city.lat, city.lon, lat, lon),
+      };
+    })
+    .filter((p) => p.name && Number.isFinite(p.lat) && p.milesFromCity >= 4 && p.milesFromCity <= 45);
+}
+
+// Points ~22 mi out in 8 directions. The router snaps each to the nearest
+// road, so the route ends somewhere drivable even if the point is offshore.
+function compassCandidates(city) {
+  return Array.from({ length: 8 }, (_, i) => {
+    const [lat, lon] = destinationPoint(city.lat, city.lon, i * 45, 22);
+    return { name: null, lat, lon, weight: 0, milesFromCity: 22 };
+  });
+}
+
+const reverseGeocodeName = (lat, lon) => osmReverseName(lat, lon);
+
+// Some names (Big Sur) are regions, and OpenWeatherMap returns their centroid,
+// which can be deep in roadless terrain. Swap in a real settlement nearby,
+// preferring one that carries the searched name ("Big Sur Village").
+async function fetchSettlementPoint(place) {
+  const hits = await osmSettlements(place.name, place.lat, place.lon).catch(() => []);
+  const name = String(place.name || '').toLowerCase();
+  return (
+    hits.find(
+      (h) => h.name.toLowerCase().includes(name) && haversineMiles(place.lat, place.lon, h.lat, h.lon) < 25
+    ) || null
+  );
+}
+
+// Street addresses ("321 Bercut Dr, Sacramento, CA") via the US Census geocoder.
+// OpenWeatherMap's geocoder only understands city names.
+async function geocodeUsAddress(address) {
+  const url =
+    'https://geocoding.geo.census.gov/geocoder/locations/onelineaddress' +
+    `?address=${encodeURIComponent(address)}&benchmark=Public_AR_Current&format=json`;
+  const res = await fetchJsonWithTimeout(url, 7000);
+  const match = res.ok ? res.data?.result?.addressMatches?.[0] : null;
+  if (!match?.coordinates) return null;
+  const c = match.addressComponents || {};
+  const street = match.matchedAddress.split(',')[0];
+  return {
+    name: street.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase()),
+    state: c.state || '',
+    country: 'US',
+    lat: match.coordinates.y,
+    lon: match.coordinates.x,
+    isAddress: true,
+  };
+}
+
+async function geocodeEsriAddress(text) {
+  const url =
+    'https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates' +
+    `?f=json&maxLocations=1&countryCode=USA&outFields=City,Region,Addr_type&SingleLine=${encodeURIComponent(text)}`;
+  const res = await fetchJsonWithTimeout(url, 6000);
+  const c = res.ok ? res.data?.candidates?.[0] : null;
+  if (!c?.location || c.score < 85) return null;
+  return {
+    name: c.address.split(',')[0],
+    state: c.attributes?.Region || '',
+    country: 'US',
+    lat: c.location.y,
+    lon: c.location.x,
+    isAddress: true,
+  };
+}
+
+async function fetchDrivingRoute(from, to) {
+  const url =
+    `https://router.project-osrm.org/route/v1/driving/${from.lon},${from.lat};${to.lon},${to.lat}` +
+    '?overview=full&geometries=geojson';
+  const res = await fetchJsonWithTimeout(url, 7000);
+  const route = res.ok ? res.data?.routes?.[0] : null;
+  const coords = route?.geometry?.coordinates;
+  if (!route || !Array.isArray(coords) || coords.length < 2) return null;
+  return {
+    path: coords.map(([lon, lat]) => [lat, lon]),
+    miles: route.distance / 1609.34,
+    minutes: route.duration / 60,
+    via: route.legs?.[0]?.summary || '',
+  };
+}
+
+function scoreRoute(route, dest, city, fire, plumeCone, closures = []) {
+  let crossesPlume = false;
+  let hitsClosure = null;
+  const fullClosures = closures.filter((c) => c.full);
+  let closestToFire = Infinity;
+  const step = Math.max(1, Math.floor(route.path.length / 120));
+  for (let i = 0; i < route.path.length; i += step) {
+    const [lat, lon] = route.path[i];
+    closestToFire = Math.min(closestToFire, haversineMiles(lat, lon, fire.lat, fire.lon));
+    if (!crossesPlume && plumeCone.length >= 3 && pointInPolygon(lat, lon, plumeCone)) crossesPlume = true;
+    if (!hitsClosure) hitsClosure = fullClosures.find((c) => haversineMiles(lat, lon, c.lat, c.lon) < 0.2) || null;
+  }
+  const startGap = haversineMiles(city.lat, city.lon, fire.lat, fire.lon);
+  const destGap = haversineMiles(dest.lat, dest.lon, fire.lat, fire.lon);
+
+  let score = route.minutes; // shorter drives win, all else equal
+  const mph = route.miles / (route.minutes / 60);
+  if (mph < 15) score += (15 - mph) * 15; // dirt tracks and fire roads
+  if (crossesPlume) score += 400; // downwind smoke/ember path
+  if (hitsClosure) score += 900; // Caltrans full closure on the way
+  if (closestToFire < startGap - 0.5) score += (startGap - closestToFire) * 40; // drives toward the fire
+  if (closestToFire < 3) score += (3 - closestToFire) * 120; // passes right by it
+  if (destGap < startGap + 3) score += 150; // doesn't actually get you farther away
+  score -= dest.weight * 4; // bigger towns have services and shelters
+  return { score, crossesPlume, closestToFire, hitsClosure };
+}
+
+async function planEscapeRoute(city, fire, guidance, closures = []) {
+  if (!fire || !guidance?.plumeCone) return guidance;
+  try {
+    let places = await fetchCandidatePlaces(city);
+    if (places.length === 0) places = compassCandidates(city);
+
+    // Best-known place in each 45° slice, so we compare genuinely different directions.
+    const bySector = new Map();
+    for (const p of places) {
+      const sector = Math.floor(bearingDeg(city.lat, city.lon, p.lat, p.lon) / 45);
+      const prev = bySector.get(sector);
+      if (!prev || p.weight - p.milesFromCity / 40 > prev.weight - prev.milesFromCity / 40) bySector.set(sector, p);
+    }
+    const candidates = [...bySector.values()].slice(0, 8);
+
+    const routed = await Promise.all(
+      candidates.map(async (dest) => {
+        const route = await fetchDrivingRoute(city, dest);
+        if (!route) return null;
+        // Score unnamed candidates by where the road actually ends.
+        const end = route.path[route.path.length - 1];
+        const scored = dest.name ? dest : { ...dest, lat: end[0], lon: end[1] };
+        return { dest: scored, route, ...scoreRoute(route, scored, city, fire, guidance.plumeCone, closures) };
+      })
+    );
+    const options = routed.filter(Boolean).sort((a, b) => a.score - b.score);
+    if (options.length === 0) return guidance;
+
+    const best = options[0];
+    // Compass candidates have no name, and their route ends where the road does.
+    if (!best.dest.name) {
+      const [lat, lon] = best.route.path[best.route.path.length - 1];
+      best.dest = { ...best.dest, lat, lon, name: await reverseGeocodeName(lat, lon) };
+    }
+    const bearing = bearingDeg(city.lat, city.lon, best.dest.lat, best.dest.lon);
+    return {
+      ...guidance,
+      evacuationBearingDeg: Math.round(bearing),
+      evacuationLabel: compassLabelFull(bearing),
+      evacuationTarget: [best.dest.lat, best.dest.lon],
+      evacuationRoute: best.route.path,
+      evacuationDestination: best.dest.name || undefined,
+      evacuationVia: best.route.via || null,
+      evacuationRouteMiles: Math.round(best.route.miles),
+      evacuationRouteMinutes: Math.round(best.route.minutes),
+      evacuationCrossesPlume: best.crossesPlume,
+      evacuationAllExitsCompromised: options.every((o) => o.crossesPlume || o.closestToFire < 3 || o.hitsClosure),
+      evacuationClosureOnRoute: best.hitsClosure ? best.hitsClosure.description : null,
+    };
+  } catch {
+    return guidance;
+  }
+}
+
 function computeThreat(distanceMiles, weather, acres) {
   if (distanceMiles === null || distanceMiles === undefined) {
     return {
@@ -415,44 +668,6 @@ function computeThreat(distanceMiles, weather, acres) {
   };
 }
 
-function buildCommsSectors(fireLat, fireLon, cityLat, cityLon, threatLevel) {
-  // Deterministic estimated relay sector points along the fire-to-city corridor
-  const midLat = (fireLat + cityLat) / 2;
-  const midLon = (fireLon + cityLon) / 2;
-  const riskStatus =
-    threatLevel === 'critical'
-      ? 'At Risk'
-      : threatLevel === 'high'
-        ? 'Degraded'
-        : 'Nominal';
-
-  return [
-    {
-      id: 'sector-primary',
-      name: 'Primary Fire-Corridor Relay',
-      lat: Number((fireLat + 0.012).toFixed(5)),
-      lon: Number((fireLon - 0.014).toFixed(5)),
-      status: riskStatus,
-      coverageRadiusMiles: 4.5,
-    },
-    {
-      id: 'sector-bridge',
-      name: 'Corridor Backhaul Link',
-      lat: Number(midLat.toFixed(5)),
-      lon: Number(midLon.toFixed(5)),
-      status: threatLevel === 'critical' ? 'Degraded' : 'Nominal',
-      coverageRadiusMiles: 6.0,
-    },
-    {
-      id: 'sector-civic',
-      name: 'Municipal Alert Node',
-      lat: Number((cityLat - 0.009).toFixed(5)),
-      lon: Number((cityLon + 0.011).toFixed(5)),
-      status: 'Nominal',
-      coverageRadiusMiles: 5.0,
-    },
-  ];
-}
 
 function pm25ToEpaAqi(pm25) {
   const c = Math.max(0, Math.floor(pm25 * 10) / 10);
@@ -563,6 +778,13 @@ async function fetchNifcPerimeterRings(fireLat, fireLon) {
     }
   }
   return rings;
+}
+
+// Hospitals from OpenStreetMap + Medicare; the old HIFLD-only lookup is the backup.
+async function fetchHospitalsWithFallback(city, fire) {
+  const fresh = await fetchHospitals(city, fire).catch(() => []);
+  if (fresh.length) return fresh;
+  return fetchSafeHavens(city, fire).catch(() => []);
 }
 
 async function fetchSafeHavens(city, fire) {
@@ -715,7 +937,7 @@ async function fetchFccCellTowers(centerLat, centerLon, fire, radiusMeters = 260
       'OBJECTID,Licensee,Callsign,LocAdd,LocCity,LocCounty,LocState,StrucType,AllStruc',
     returnGeometry: 'true',
     outSR: '4326',
-    resultRecordCount: '40',
+    resultRecordCount: '200',
     f: 'json',
   });
   const url = `https://services2.arcgis.com/FiaPA4ga0iQKduv3/arcgis/rest/services/Cellular_Towers_in_the_United_States_view/FeatureServer/0/query?${params.toString()}`;
@@ -775,7 +997,7 @@ async function fetchFccCellTowers(centerLat, centerLon, fire, radiusMeters = 260
     return da - db;
   });
 
-  return towers.slice(0, 12);
+  return towers.slice(0, 40);
 }
 
 async function formatScenarioResponse(scenario, notice = null) {
@@ -804,26 +1026,16 @@ async function formatScenarioResponse(scenario, notice = null) {
   const midLon = (scenario.city.lon + scenario.fire.lon) / 2;
   const [realTowers, safeHavens, powerLines] = await Promise.all([
     fetchFccCellTowers(midLat, midLon, fireWithDist, 28000).catch(() => []),
-    fetchSafeHavens(scenario.city, fireWithDist).catch(() => []),
+    fetchHospitalsWithFallback(scenario.city, fireWithDist),
     fetchPowerLines(midLat, midLon, 24000).catch(() => []),
   ]);
-  const sectors =
-    realTowers.length > 0
-      ? realTowers
-      : buildCommsSectors(
-          scenario.fire.lat,
-          scenario.fire.lon,
-          scenario.city.lat,
-          scenario.city.lon,
-          threat.level
-        );
+  // Real towers only. We no longer draw made-up "estimated" sectors.
+  const sectors = await mergeCellSites(realTowers, scenario.city, fireWithDist);
 
-  const guidance = computeGuidance(
+  const guidance = await planEscapeRoute(
     scenario.city,
     fireWithDist,
-    weatherWithDir,
-    threat.level,
-    sectors
+    computeGuidance(scenario.city, fireWithDist, weatherWithDir, threat.level, sectors)
   );
 
   const historicalAlert = {
@@ -863,7 +1075,7 @@ async function formatScenarioResponse(scenario, notice = null) {
       corridorAddress: scenario.fire.corridorAddress,
       riskRadiusMiles,
       note: scenario.commsNote,
-      towerSource: realTowers.length > 0 ? 'FCC ULS' : 'Estimated',
+      towerSource: towerSourceLabel(sectors),
       sectors,
     },
   };
@@ -892,7 +1104,7 @@ async function fetchNifcNearestFire(lat, lon, radiusMiles = 150) {
     distance: String(distanceMeters),
     units: 'esriSRUnit_Meter',
     outFields:
-      'IncidentName,IncidentSize,PercentContained,POOCity,POOState,ModifiedOnDateTime_dt',
+      'IncidentName,IncidentSize,PercentContained,POOCity,POOState,ModifiedOnDateTime_dt,FireDiscoveryDateTime',
     returnGeometry: 'true',
     outSR: '4326',
     resultRecordCount: '50',
@@ -929,6 +1141,7 @@ async function fetchNifcNearestFire(lat, lon, radiusMiles = 150) {
         updatedAt: attrs.ModifiedOnDateTime_dt
           ? new Date(attrs.ModifiedOnDateTime_dt).toISOString()
           : null,
+        discoveredAt: attrs.FireDiscoveryDateTime ? new Date(attrs.FireDiscoveryDateTime).toISOString() : null,
         distanceMiles: Number(dist.toFixed(1)),
         placeFallback,
         source: 'NIFC WFIGS',
@@ -1058,6 +1271,19 @@ async function fetchLiveHotspots(limit = 4) {
 }
 
 module.exports = async function handler(req, res) {
+  // ?lang=es: return this API's own sentences in Spanish.
+  if (new URL(req.url, 'http://localhost').searchParams.get('lang') === 'es') {
+    const status = res.status.bind(res);
+    res.status = (code) => {
+      const r = status(code);
+      if (!r.__localized) {
+        const json = r.json.bind(r);
+        r.json = (payload) => json(localizeEs(payload));
+        r.__localized = true;
+      }
+      return r;
+    };
+  }
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
 
@@ -1119,13 +1345,25 @@ module.exports = async function handler(req, res) {
         data: null,
       }));
       const place = Array.isArray(revGeoRes.data) ? revGeoRes.data[0] : null;
+      // A label comes with picks from the search dropdown ("187 Mint St").
+      const label = (urlObj.searchParams.get('label') || '').trim().slice(0, 80);
       city = {
-        name: place?.name || 'Current Location',
+        name: label || place?.name || 'Current Location',
         state: place?.state || '',
         country: place?.country || '',
         lat,
         lon,
+        isAddress: Boolean(label),
       };
+    } else if (/^\s*\d+\s+\S/.test(cityParam)) {
+      // Street address: US Census geocoder first, Esri's World Geocoder as backup
+      // (Census misses newer streets, e.g. "187 Mint St, Davis").
+      city = (await geocodeUsAddress(cityParam)) || (await geocodeEsriAddress(cityParam));
+      if (!city) {
+        return res.status(404).json({
+          error: `Couldn't find "${cityParam}". Pick a suggestion from the list, or check the street and city.`,
+        });
+      }
     } else {
       const { query: normalizedQuery, expectedState } = parseCityQuery(cityParam);
       const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
@@ -1156,12 +1394,15 @@ module.exports = async function handler(req, res) {
               p.state.toLowerCase() === expectedState.toLowerCase()
           )) ||
         geoRes.data[0];
+      // OpenWeatherMap returns area centroids, which for spread-out places like
+      // Big Sur can land miles from any road. Prefer OSM's settlement point.
+      const settlement = await fetchSettlementPoint(place);
       city = {
         name: place.name,
         state: place.state || '',
         country: place.country || '',
-        lat: place.lat,
-        lon: place.lon,
+        lat: settlement?.lat ?? place.lat,
+        lon: settlement?.lon ?? place.lon,
       };
     }
 
@@ -1310,6 +1551,7 @@ module.exports = async function handler(req, res) {
         acres: rawFire.acres,
         containment: rawFire.containment,
         updatedAt: rawFire.updatedAt,
+        discoveredAt: rawFire.discoveredAt || null,
         distanceMiles: rawFire.distanceMiles,
         corridorAddress,
         source: rawFire.source || fireSource,
@@ -1327,30 +1569,56 @@ module.exports = async function handler(req, res) {
     const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
     const towerRadius = fire ? 28000 : 18000;
 
-    const [realTowers, alerts, safeHavens, perimeterRings, powerLines] = await Promise.all([
+    const [
+      realTowers,
+      alerts,
+      safeHavens,
+      perimeterRings,
+      powerLines,
+      roadClosures,
+      shelters,
+      hotspots,
+      animalRefuges,
+      localAir,
+      fireWeather,
+      alertSignup,
+      fireTrend,
+    ] = await Promise.all([
       fetchFccCellTowers(towerCenterLat, towerCenterLon, fire, towerRadius).catch(
         () => []
       ),
       fetchNwsAlerts(city.lat, city.lon).catch(() => []),
-      fetchSafeHavens(city, fire).catch(() => []),
+      fetchHospitalsWithFallback(city, fire),
       fire
         ? fetchNifcPerimeterRings(fire.lat, fire.lon).catch(() => [])
         : Promise.resolve([]),
       fetchPowerLines(towerCenterLat, towerCenterLon, 22000).catch(() => []),
+      fetchRoadClosures(city).catch(() => []),
+      fetchShelters(city).catch(() => []),
+      fetchHotspots(city).catch(() => []),
+      fire ? fetchAnimalRefuges(city).catch(() => []) : Promise.resolve([]),
+      fetchLocalAir(city, (pm) => pm25ToEpaAqi(pm).epaAqi).catch(() => []),
+      fetchFireWeather(city.lat, city.lon).catch(() => null),
+      fetchAlertSignup(city.lat, city.lon).catch(() => null),
+      fire ? fetchFireTrend(fire, city).catch(() => null) : Promise.resolve(null),
     ]);
 
     if (fire) {
       fire.perimeterRings = perimeterRings;
     }
 
-    const sectors =
-      realTowers.length > 0
-        ? realTowers
-        : fire
-          ? buildCommsSectors(fire.lat, fire.lon, city.lat, city.lon, threat.level)
-          : [];
+    // Real towers only. We no longer draw made-up "estimated" sectors.
+    const sectors = await mergeCellSites(realTowers, city, fire);
 
-    const guidance = computeGuidance(city, fire, weather, threat.level, sectors);
+    const guidance = await planEscapeRoute(
+      city,
+      fire,
+      computeGuidance(city, fire, weather, threat.level, sectors),
+      roadClosures
+    );
+    const fuelStops = guidance.evacuationRoute
+      ? await fetchFuelAlongRoute(guidance.evacuationRoute).catch(() => [])
+      : [];
 
     const atRiskCount = sectors.filter((s) => s.status === 'At Risk').length;
     const degradedCount = sectors.filter((s) => s.status === 'Degraded').length;
@@ -1360,7 +1628,7 @@ module.exports = async function handler(req, res) {
           corridorAddress: fire.corridorAddress,
           riskRadiusMiles:
             threat.level === 'critical' ? 8 : threat.level === 'high' ? 5 : 3,
-          towerSource: realTowers.length > 0 ? 'FCC ULS' : 'Estimated',
+          towerSource: towerSourceLabel(sectors),
           note:
             atRiskCount > 0
               ? `${atRiskCount} registered cell ${atRiskCount === 1 ? 'tower is' : 'towers are'} within 6 miles of the fire perimeter. Send SMS check-ins now before coverage drops.`
@@ -1372,10 +1640,10 @@ module.exports = async function handler(req, res) {
       : {
           corridorAddress: `${city.name}${city.state ? `, ${city.state}` : ''}`,
           riskRadiusMiles: 0,
-          towerSource: realTowers.length > 0 ? 'FCC ULS' : 'None',
+          towerSource: towerSourceLabel(sectors),
           note:
             realTowers.length > 0
-              ? `${realTowers.length} registered FCC cell towers operating normally near ${city.name}.`
+              ? `${realTowers.length} registered cell towers operating normally near ${city.name}.`
               : 'All regional cellular corridors are operating normally with no active wildfire proximity.',
           sectors,
         };
@@ -1394,6 +1662,15 @@ module.exports = async function handler(req, res) {
       threat,
       guidance,
       comms,
+      shelters,
+      hotspots,
+      animalRefuges,
+      fuelStops,
+      roadClosures,
+      localAir,
+      fireWeather,
+      alertSignup,
+      fireTrend,
     });
   } catch (err) {
     console.error('Lookup error:', err);
@@ -1402,3 +1679,34 @@ module.exports = async function handler(req, res) {
     });
   }
 };
+
+// Lightweight check used by the background watcher (/api/push/check): just the
+// inputs the alarm rules need (nearest fire, wind, official alerts), not the
+// full map payload.
+async function quickCheck(lat, lon) {
+  const owmKey = process.env.OWM_API_KEY || process.env.VITE_OWM_API_KEY;
+  const place = { name: 'your location', lat, lon };
+  const [weatherRes, nifc, alerts] = await Promise.all([
+    owmKey
+      ? fetchJsonWithTimeout(
+          `https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&units=imperial&appid=${encodeURIComponent(owmKey)}`
+        ).catch(() => ({ ok: false }))
+      : Promise.resolve({ ok: false }),
+    fetchNifcNearestFire(lat, lon, 150).catch(() => ({ ok: false })),
+    fetchNwsAlerts(lat, lon).catch(() => []),
+  ]);
+  const w = weatherRes.ok ? weatherRes.data : null;
+  const weather = w?.main
+    ? { tempF: Math.round(w.main.temp), humidity: w.main.humidity, windMph: Math.round(w.wind?.speed ?? 0), windDeg: w.wind?.deg ?? null }
+    : null;
+  let fire = nifc.ok ? nifc.fire : null;
+  if (!fire) {
+    const eonet = await fetchEonetNearestFire(lat, lon, 150).catch(() => ({ ok: false }));
+    fire = eonet.ok ? eonet.fire : null;
+  }
+  const threat = computeThreat(fire ? fire.distanceMiles : null, weather, fire?.acres ?? 0);
+  const guidance = computeGuidance(place, fire, weather, threat.level, []);
+  return { alerts, fire, threat, downwindTowardCity: Boolean(guidance.downwindTowardCity) };
+}
+
+module.exports.quickCheck = quickCheck;

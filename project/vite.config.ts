@@ -16,10 +16,26 @@ function localApiProxyPlugin() {
         }
       });
 
-      const lookupHandler = require(path.resolve(__dirname, '../api/lookup.js'));
+      const apiDir = path.resolve(__dirname, '../api');
 
-      server.middlewares.use('/api/lookup', async (req, res, next) => {
+      // Serve every Vercel function in ../api locally: /api/push/check -> api/push/check.js
+      server.middlewares.use('/api', async (req, res, next) => {
         try {
+          const route = (req.url || '/').split('?')[0].replace(/^\/+|\/+$/g, '');
+          const file = path.join(apiDir, `${route}.js`);
+          if (!route || route.startsWith('_') || route.includes('..') || !file.startsWith(apiDir)) return next();
+          // Re-load handlers on each request so edits apply without a restart.
+          for (const key of Object.keys(require.cache)) {
+            if (key.includes(`${path.sep}api${path.sep}`)) delete require.cache[key];
+          }
+          let handler;
+          try {
+            handler = require(file);
+          } catch {
+            return next();
+          }
+          // Vercel handlers see the full URL (/api/lookup?city=...).
+          req.url = req.originalUrl || req.url;
           // Polyfill Vercel-style res.status().json()
           const adaptedRes = {
             setHeader: (k, v) => res.setHeader(k, v),
@@ -33,7 +49,7 @@ function localApiProxyPlugin() {
               };
             },
           };
-          await lookupHandler(req, adaptedRes);
+          await handler(req, adaptedRes);
         } catch (err) {
           next(err);
         }
