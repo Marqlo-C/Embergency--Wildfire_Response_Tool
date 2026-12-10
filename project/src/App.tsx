@@ -23,6 +23,7 @@ import { ActionDeck } from './components/ActionDeck';
 import { TowerExplorer } from './components/TowerExplorer';
 import { ContactModal } from './components/ContactModal';
 import {
+  LIVE_QUICK_CITIES,
   SCENARIO_PRESETS,
   type LookupResult,
   type ThreatLevel,
@@ -281,11 +282,47 @@ export function App() {
           </div>
         </div>
 
-        {/* Scenario & Live Quick-Select Strip */}
+        {/* Organized Live Shortcuts | Historical Replays Strip */}
         <div className="border-t border-white/[0.06] bg-[#0B0D11]/90">
           <div className="mx-auto flex max-w-[1440px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+            {/* Group 1: Live City Shortcuts */}
+            <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              Live
+            </span>
+            {LIVE_QUICK_CITIES.map((cityName) => {
+              const isSelectedLive =
+                !activeScenario &&
+                data?.mode === 'live' &&
+                query.toLowerCase() === cityName.toLowerCase();
+              return (
+                <button
+                  key={cityName}
+                  type="button"
+                  onClick={() => {
+                    setQuery(cityName);
+                    fetchLookup({ city: cityName });
+                  }}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                    isSelectedLive
+                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
+                      : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/15'
+                  }`}
+                >
+                  <Compass className="h-3 w-3" />
+                  {cityName}
+                </button>
+              );
+            })}
+
+            <span
+              aria-hidden="true"
+              className="mx-1 h-4 w-px shrink-0 bg-white/10"
+            />
+
+            {/* Group 2: Historical Replays (chronological) */}
             <span className="shrink-0 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
-              Corridors
+              Historical Replays
             </span>
             {SCENARIO_PRESETS.map((preset) => {
               const isActive = activeScenario === preset.id;
@@ -310,28 +347,6 @@ export function App() {
                 </button>
               );
             })}
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('Redding, CA');
-                fetchLookup({ city: 'Redding, CA' });
-              }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-300 transition hover:bg-emerald-500/20"
-            >
-              <Compass className="h-3 w-3" />
-              Live: Redding, CA
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setQuery('Davis, CA');
-                fetchLookup({ city: 'Davis, CA' });
-              }}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-emerald-500/25 bg-emerald-500/[0.07] px-2.5 py-1 text-xs text-emerald-300 transition hover:bg-emerald-500/15"
-            >
-              <Compass className="h-3 w-3" />
-              Live: Davis, CA
-            </button>
           </div>
         </div>
       </header>

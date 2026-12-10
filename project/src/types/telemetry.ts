@@ -148,8 +148,13 @@ export interface ScenarioPreset {
 }
 
 export const SCENARIO_PRESETS: ScenarioPreset[] = [
-  { id: 'paradise', label: 'Paradise, CA', region: 'Camp Fire 2018', tag: '2018' },
-  { id: 'palisades', label: 'Pacific Palisades', region: 'Santa Ana Corridor', tag: 'Sim' },
-  { id: 'lahaina', label: 'Lahaina, HI', region: 'West Maui 2023', tag: '2023' },
-  { id: 'redding', label: 'Redding, CA', region: 'Shasta / Hwy 299', tag: 'Sim' },
+  { id: 'paradise', label: 'Camp Fire · Paradise', region: 'Butte County, CA', tag: '2018' },
+  { id: 'lahaina', label: 'Lahaina · Maui', region: 'West Maui, HI', tag: '2023' },
+  { id: 'palisades', label: 'Palisades · LA', region: 'Los Angeles, CA', tag: '2025' },
+];
+
+export const LIVE_QUICK_CITIES: string[] = [
+  'Davis, CA',
+  'Sacramento, CA',
+  'Los Angeles, CA',
 ];
