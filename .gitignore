@@ -1,1 +1,3 @@
 .DS_Store
+# Local push-alert subscriptions (dev only)
+.data/

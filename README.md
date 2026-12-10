@@ -1,71 +1,58 @@
-# Embergency
-HackDavis 2025 Project :)
+# embergency.
 
-## Running Locally
+Wildfire warnings, a real escape route, and the tools to act before the cell towers go down. For any US address or city.
 
-### 1. Get free API keys
+Built at HackDavis 2025 for the California GovOps challenge. During the 2018 Camp Fire, 17 cell towers failed and 56% of the first 4,272 emergency alert calls never connected. Embergency shows how close the fire is, which road to take out, and what to do while there is still signal.
 
-| Service | What it's used for | Sign-up link |
-|---|---|---|
-| **OpenWeatherMap** | City → lat/lon geocoding | https://home.openweathermap.org/users/sign_up |
-| **Xweather** | Nearest active wildfire data | https://signup.xweather.com/developer |
-| **Unwired Labs** | Cell tower reverse geocoding | https://my.unwiredlabs.com/trial |
+![Embergency at Big Sur Village: the escape route along Highway 1 to Monterey, closures, hospitals and cell towers on the map, with the Act Now panel](docs/screenshots/overview.webp)
 
-All three have free tiers that are sufficient to run this project.
+## What it does
 
-### 2. Configure your keys
+Search an address or city (suggestions appear as you type), use GPS, or tap an active fire in the top bar.
 
-Copy the example env file and fill in your keys:
+| | |
+|---|---|
+| **Escape route** | Picks a real town to drive to and routes there on roads, avoiding the fire, the wind-driven ember plume and Caltrans full closures. Shows miles, minutes and the nearest ER. |
+| **Act Now** | One-tap SOS text with GPS, 911, "Tell family" (destination, ETA and a check-in time sized to the drive), live location through Google Maps, your county's emergency-alert sign-up. |
+| **Map layers** | Fire and perimeter, satellite heat from the last 24 h, ember plume, cell towers, power lines, hospitals with ERs, open evacuation shelters, places that take animals, gas on your route, road closures, neighborhood air sensors. |
+| **Smoke & Air** | 48-hour gust and humidity forecast with red-flag hours, which way the fire is growing, AQI. |
+| **Alerts when closed** | Watches up to 5 places every 10 minutes and sends a push notification when a fire gets close or an evacuation order is issued, even with the app closed. |
+| **Works offline** | Installable. "Save offline" keeps the map along your escape route and your brief on the device. |
+| **Household plan** | Contacts (pick from your phone on Android, import a contact card on iPhone), meeting spot, pets, medications. Used by every text the app sends. Stays on the device. |
+| **Spanish, large text** | ES and Aa in the header. |
+
+<p>
+  <img src="docs/screenshots/mobile-act-now.webp" width="32%" alt="Act Now on a phone: SOS and 911, evacuation route to Monterey, nearest ER, sharing and county alerts">
+  <img src="docs/screenshots/mobile-smoke-air.webp" width="32%" alt="Smoke and Air on a phone: 48-hour gust and humidity forecast, AQI, wildfire details">
+  <img src="docs/screenshots/auto-watch.webp" width="32%" alt="Auto-Watch: siren rules and background alerts for saved places">
+</p>
+
+### When it sounds the alarm
+
+| Situation | Siren | Quiet notification |
+|---|:---:|:---:|
+| Evacuation order or fire warning from the National Weather Service | ✓ | |
+| Fire within 3 mi, or within 8 mi with the wind pushing it toward you | ✓ | |
+| Critical threat within 15 mi | ✓ | |
+| Red Flag warning, fire weather watch, evacuation warning | | ✓ |
+| Fire within 10 mi | | ✓ |
+| Cell towers in the fire zone | | ✓ |
+
+Silencing the siren sticks until things get worse. Replays (Camp Fire 2018, Lahaina 2023, Palisades 2025) never trigger it.
+
+## Run it
 
 ```bash
-cp .env.example .env
-```
-
-Then open `.env` and replace the placeholders with your actual keys:
-
-```
-VITE_OWM_API_KEY=your_openweathermap_api_key
-VITE_XWEATHER_CLIENT_ID=your_xweather_client_id
-VITE_XWEATHER_CLIENT_SECRET=your_xweather_client_secret
-VITE_UNWIREDLABS_TOKEN=your_unwiredlabs_token
-```
-
-### 3. Install and run
-
-```bash
+cd project
+cp .env.example .env     # add keys, see below
 npm install
-npm run dev
+npm run dev              # http://localhost:5173
 ```
 
-The app will be available at `http://localhost:5173`.
+The dev server runs every function in `api/` the same way Vercel does.
 
-> **Note:** Never commit your `.env` file — it's listed in `.gitignore` to keep your keys private.
+Only `OWM_API_KEY` is needed for live lookups. Without it the app opens the Camp Fire replay. Everything else is optional and the app works without it.
 
----
 
-### 4. Inspiration:
 
-After hearing about the California GovOps challenge, our minds instantly went to addressing the invisible threat of compromised communications during wildfires. For example, during California’s Camp Fire of 2018, 17 cell towers were downed, greatly interfering with the ability for citizens to stay updated during the dangerous situation. This remains an issue to this day, as in 2021, “56% of the 4,272 emergency alert calls in the first hours of the Paradise fire failed,” leading to the death of 85 Californian citizens. To address this, we wanted to make an application that could make it easy for those to know whether or not their communications lines are in danger of being compromised by a raging fire.
-
-### 5. What it does:
-
-Given a user's input city, our application can be used to locate nearby fires and return communications towers that are in danger of being compromised, allowing users to better prepare for fire response. This can be applied to firefighters who need to quickly determine where they should go next, along with citizens who want to stay updated on their surroundings.
-
-### 6. How we built it:
-
-The first course of action was planning out what web APIs we were going to use to access data, and it was instantly apparent that we were going to need a way for users to input their desired city, see if there was a fire nearby, and if so, which communications tower had a chance of being damaged by said fire. Taking in the user’s input city, we would use a real-time database to locate any nearby fires, and then extract the latitude and longitude of the fire. From there, we would use those coordinates to locate the cell tower that was closest to the fire and return said cell tower’s location. If the user recognized the cell tower’s location/their proximity to it, they could better prepare and be wary about any potential communications outages. Working through the project, we implemented each API one by one, parsing through each API’s returned JSON data and extracting the relevant information we needed to display or use to fetch more information from another API. Then, after getting the fundamental functionalities completed, we spent the rest of the time on styling and making sure that it was easy for users to interact with.
-
-### 7. Challenges we ran into:
-
-Regarding the challenges we faced, since we were totally new to hacking, we spent a lot of time setting up the project one way and then scrapping it, realizing that there was a more efficient way to progress. However, after we were able to settle on a stable project structure, we had a lot of fun working on it. This is also the first time we worked with APIs, so there was a lot of documentation that we had to learn about and research, which was unexpected.
-
-### 8. Accomplishments that we're proud of:
-
-Honestly, we are proud of the entire project, as this was the first time we ever did anything like this. We had no idea how to really approach something like this, and a lot of things were learned along the way. Overall, we've become better developers than before starting this project
-
-### 9. What we learned:
-A lot of us used Git and GitHub for the first time, which is an invaluable skill for both industry and personal use. We also learned a lot about using APIs in web and app development, and as a whole, learned a lot more about hands-on development than we ever had before.
-
-### 10. What's next for Embergency:
-In the future, we want to implement Google Maps integration, along with other features that make it easier for the users to visualize their query's results. We also want to make sure that users can understand the severity of the fire's threat, which can be implemented through the integration of more real-time data APIs.
-
+None specified yet.
