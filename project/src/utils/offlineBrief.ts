@@ -1,0 +1,110 @@
+import type { LookupResult } from '../types/telemetry';
+
+const CACHE_KEY = 'embergency:last-corridor-brief:v1';
+
+export function buildSosMessage(data: LookupResult): string {
+  const cityLabel = `${data.city.name}${data.city.state ? `, ${data.city.state}` : ''}`;
+  const coords = `${data.city.lat.toFixed(4)}, ${data.city.lon.toFixed(4)}`;
+
+  if (data.fire) {
+    const egress = data.guidance.evacuationLabel
+      ? ` Recommended egress: ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
+      : '';
+    return `EMBERGENCY CHECK-IN (${data.threat.label}): I am near ${cityLabel} (${coords}). Nearest wildfire: ${data.fire.name}, ${data.fire.distanceMiles} mi away near ${data.comms.corridorAddress}.${egress} Sending now before local cell towers may go down.`;
+  }
+
+  return `EMBERGENCY CHECK-IN (${data.threat.label}): I am near ${cityLabel} (${coords}). No active wildfires within 150 mi. Local corridor comms normal.`;
+}
+
+export function buildSmsHref(data: LookupResult): string {
+  const body = encodeURIComponent(buildSosMessage(data));
+  return `sms:?&body=${body}`;
+}
+
+export function buildOfflineEscapeText(data: LookupResult): string {
+  const timestamp = new Date().toLocaleString();
+  const cityLabel = `${data.city.name}${data.city.state ? `, ${data.city.state}` : ''}`;
+  const lines = [
+    '============================================================',
+    'EMBERGENCY — OFFLINE WILDFIRE & COMMS ESCAPE BRIEF',
+    `Generated: ${timestamp}`,
+    '============================================================',
+    '',
+    `LOCATION:        ${cityLabel}`,
+    `COORDINATES:     ${data.city.lat.toFixed(5)}, ${data.city.lon.toFixed(5)}`,
+    `THREAT LEVEL:    ${data.threat.label} (${data.threat.score}/100)`,
+    `COMMS WINDOW:    ${data.guidance.commsWindow.label}`,
+    '',
+  ];
+
+  if (data.fire) {
+    lines.push(
+      '--- ACTIVE WILDFIRE ---',
+      `Name:            ${data.fire.name}`,
+      `Distance:        ${data.fire.distanceMiles} miles`,
+      `Fire Coords:     ${data.fire.lat.toFixed(5)}, ${data.fire.lon.toFixed(5)}`,
+      `Burn Area:       ${data.fire.acres !== null ? `${data.fire.acres.toLocaleString()} acres` : 'Unreported'}`,
+      `Containment:     ${data.fire.containment !== null ? `${data.fire.containment}%` : 'Unreported'}`,
+      `Affected Area:   ${data.comms.corridorAddress}`,
+      `Egress Bearing:  ${data.guidance.evacuationLabel || 'Away from fire'} (${data.guidance.evacuationBearingDeg ?? 'N/A'}°)`,
+      ''
+    );
+  }
+
+  if (data.weather) {
+    lines.push(
+      '--- FIRE WEATHER ---',
+      `Conditions:      ${data.weather.condition}`,
+      `Temperature:     ${data.weather.tempF}°F`,
+      `Wind:            ${data.weather.windMph} mph from ${data.weather.windDir}`,
+      `Humidity:        ${data.weather.humidity}%`,
+      ''
+    );
+  }
+
+  lines.push(
+    '--- IF CELL TOWERS FAIL ---',
+    '1. Switch to SMS (text uses far less bandwidth than voice calls).',
+    '2. Enable Airplane Mode briefly, then reconnect to force roaming to surviving towers.',
+    '3. Use iPhone/Android Satellite SOS in clear sky if cellular shows "SOS / No Service".',
+    '4. Tune NOAA Weather Radio: 162.400 / 162.425 / 162.450 / 162.475 / 162.550 MHz.',
+    '5. Emergency Dial: 911 | Non-emergency info: 211 (California).',
+    '============================================================'
+  );
+
+  return lines.join('\n');
+}
+
+export function downloadOfflineBrief(data: LookupResult) {
+  const text = buildOfflineEscapeText(data);
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const slug = data.city.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `embergency-escape-brief-${slug}.txt`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+export function cacheCorridorBrief(data: LookupResult): string {
+  const savedAt = new Date().toISOString();
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify({ savedAt, data }));
+  } catch {
+    // ignore storage quota errors
+  }
+  return savedAt;
+}
+
+export function loadCachedCorridorBrief(): { savedAt: string; data: LookupResult } | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw) as { savedAt: string; data: LookupResult };
+  } catch {
+    return null;
+  }
+}

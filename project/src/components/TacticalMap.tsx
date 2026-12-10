@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Radio, Layers } from 'lucide-react';
+import { Crosshair, Radio, Wind, Layers } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
 
 interface TacticalMapProps {
@@ -16,8 +16,8 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
   const mapRef = useRef<L.Map | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const [showComms, setShowComms] = useState(true);
+  const [showPlume, setShowPlume] = useState(true);
 
-  // Initialize Leaflet map once
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -51,23 +51,60 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
     if (!map || !data) return;
 
     if (data.fire) {
-      const bounds = L.latLngBounds(
+      const points: [number, number][] = [
         [data.city.lat, data.city.lon],
-        [data.fire.lat, data.fire.lon]
-      );
-      map.fitBounds(bounds.pad(0.45), { maxZoom: 12, animate: true, duration: 0.7 });
+        [data.fire.lat, data.fire.lon],
+      ];
+      if (data.guidance.evacuationTarget) {
+        points.push(data.guidance.evacuationTarget);
+      }
+      const bounds = L.latLngBounds(points);
+      map.fitBounds(bounds.pad(0.38), { maxZoom: 12, animate: true, duration: 0.7 });
     } else {
       map.setView([data.city.lat, data.city.lon], 10, { animate: true });
     }
   };
 
-  // Render markers, rings, vectors, and comms sectors
   useEffect(() => {
     const map = mapRef.current;
     const group = layerGroupRef.current;
     if (!map || !group || !data) return;
 
     group.clearLayers();
+
+    // Recommended egress vector (emerald directional path away from fire & plume)
+    if (data.fire && data.guidance.evacuationTarget) {
+      L.polyline(
+        [[data.city.lat, data.city.lon], data.guidance.evacuationTarget],
+        {
+          color: '#34D399',
+          weight: 2.5,
+          dashArray: '8 5',
+          opacity: 0.9,
+        }
+      ).addTo(group);
+
+      const egressIcon = L.divIcon({
+        className: '',
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        html: `
+          <div style="width:18px;height:18px;border-radius:9999px;background:#064E3B;border:2px solid #34D399;display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px rgba(52,211,153,0.75);">
+            <div style="width:5px;height:5px;border-radius:9999px;background:#6EE7B7;"></div>
+          </div>
+        `,
+      });
+
+      L.marker(data.guidance.evacuationTarget, { icon: egressIcon })
+        .bindPopup(
+          `<div style="font-size:12px;line-height:1.45;">
+            <div style="font-weight:600;color:#34D399;">Recommended Egress Vector</div>
+            <div>Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°)</div>
+            <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">Oriented away from fire &amp; downwind ember plume</div>
+          </div>`
+        )
+        .addTo(group);
+    }
 
     // City beacon marker
     const cityIcon = L.divIcon({
@@ -76,7 +113,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
       iconAnchor: [10, 10],
       html: `
         <div style="position:relative;width:20px;height:20px;display:flex;align-items:center;justify-content:center;">
-          <div style="width:12px;height:12px;border-radius:9999px;background:#38BDF8;border:2px solid #090A0D;box-shadow:0 0 14px rgba(56,189,248,0.9);"></div>
+          <div style="width:12px;height:12px;border-radius:9999px;background:#38BDF8;border:2px solid #08090C;box-shadow:0 0 14px rgba(56,189,248,0.9);"></div>
         </div>
       `,
     });
@@ -84,7 +121,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
     L.marker([data.city.lat, data.city.lon], { icon: cityIcon })
       .bindPopup(
         `<div style="font-size:12px;line-height:1.4;">
-          <div style="font-weight:600;color:#38BDF8;">Target City</div>
+          <div style="font-weight:600;color:#38BDF8;">Target Location</div>
           <div>${data.city.name}${data.city.state ? `, ${data.city.state}` : ''}</div>
           <div style="color:#a1a1aa;font-family:monospace;font-size:11px;margin-top:2px;">${data.city.lat.toFixed(4)}, ${data.city.lon.toFixed(4)}</div>
         </div>`
@@ -99,10 +136,33 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
             ? '#FF5420'
             : '#F59E0B';
 
+      // Downwind smoke & ember-cast plume cone
+      if (showPlume && data.guidance.plumeCone.length >= 3) {
+        L.polygon(data.guidance.plumeCone, {
+          color: '#FB923C',
+          weight: 1,
+          dashArray: '3 5',
+          fillColor: '#FF5420',
+          fillOpacity: data.guidance.downwindTowardCity ? 0.18 : 0.1,
+        })
+          .bindPopup(
+            `<div style="font-size:12px;line-height:1.45;">
+              <div style="font-weight:600;color:#FB923C;">Downwind Ember Plume</div>
+              <div>Pushing ${data.guidance.windPushLabel} (${data.weather?.windMph ?? 0} mph wind)</div>
+              <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">${
+                data.guidance.downwindTowardCity
+                  ? 'Warning: Plume is aligned toward target city.'
+                  : 'Plume is angled away from target city.'
+              }</div>
+            </div>`
+          )
+          .addTo(group);
+      }
+
       // Heat perimeter zone
       const heatRadiusMeters = Math.max(
         1800,
-        Math.min(14000, (data.fire.acres ? Math.sqrt(data.fire.acres) * 45 : 3500))
+        Math.min(13000, data.fire.acres ? Math.sqrt(data.fire.acres) * 42 : 3200)
       );
 
       L.circle([data.fire.lat, data.fire.lon], {
@@ -110,18 +170,18 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
         color: fireColor,
         weight: 1.5,
         fillColor: fireColor,
-        fillOpacity: 0.18,
+        fillOpacity: 0.16,
       }).addTo(group);
 
       // Comms exposure radius & relay sector markers
       if (showComms && data.comms.riskRadiusMiles > 0) {
         L.circle([data.fire.lat, data.fire.lon], {
           radius: data.comms.riskRadiusMiles * MILES_TO_METERS,
-          color: '#FB923C',
+          color: '#F59E0B',
           weight: 1.25,
           dashArray: '6 6',
-          fillColor: '#FB923C',
-          fillOpacity: 0.05,
+          fillColor: '#F59E0B',
+          fillOpacity: 0.04,
         }).addTo(group);
 
         data.comms.sectors.forEach((sector) => {
@@ -137,7 +197,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
             iconSize: [22, 22],
             iconAnchor: [11, 11],
             html: `
-              <div style="width:22px;height:22px;border-radius:6px;background:rgba(17,19,24,0.92);border:1.5px solid ${dotColor};display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px ${dotColor}55;">
+              <div style="width:22px;height:22px;border-radius:6px;background:rgba(16,18,23,0.92);border:1.5px solid ${dotColor};display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px ${dotColor}55;">
                 <div style="width:6px;height:6px;border-radius:9999px;background:${dotColor};"></div>
               </div>
             `,
@@ -162,9 +222,9 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
           [data.fire.lat, data.fire.lon],
         ],
         {
-          color: 'rgba(255, 122, 61, 0.7)',
-          weight: 2,
-          dashArray: '5 7',
+          color: 'rgba(255, 122, 61, 0.75)',
+          weight: 1.75,
+          dashArray: '4 6',
         }
       ).addTo(group);
 
@@ -199,32 +259,45 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
 
     fitView();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, showComms]);
+  }, [data, showComms, showPlume]);
 
   return (
-    <div className="relative flex h-[440px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111318] shadow-2xl shadow-black/40 lg:h-[600px]">
+    <div className="relative flex h-[480px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:h-[650px]">
       {/* Map top overlay bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-center justify-between gap-3 p-3.5">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-3 py-1.5 text-xs backdrop-blur-md">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex flex-wrap items-center justify-between gap-2 p-3.5">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md">
           <Layers className="h-3.5 w-3.5 text-[#FF5420]" />
           <span className="font-mono-tech text-[11px] uppercase tracking-wider text-zinc-200">
-            Tactical Corridor Map
+            Corridor Map
           </span>
           {data?.fire && (
             <span className="ml-1 rounded bg-[#FF5420]/15 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#FF7A3D]">
-              {data.fire.distanceMiles} mi vector
+              {data.fire.distanceMiles} mi
             </span>
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-2">
+        <div className="pointer-events-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setShowPlume((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+              showPlume
+                ? 'border-orange-500/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
+                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Wind className="h-3.5 w-3.5" />
+            <span>Wind Plume</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowComms((v) => !v)}
             className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
               showComms
-                ? 'border-[#FF5420]/40 bg-[#FF5420]/15 text-orange-200 hover:bg-[#FF5420]/25'
-                : 'border-white/10 bg-[#0B0C0F]/85 text-zinc-400 hover:text-zinc-200'
+                ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
             }`}
           >
             <Radio className="h-3.5 w-3.5" />
@@ -235,7 +308,7 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
             type="button"
             onClick={fitView}
             title="Recenter map"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
           >
             <Crosshair className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Recenter</span>
@@ -248,25 +321,29 @@ export function TacticalMap({ data, loading }: TacticalMapProps) {
 
       {/* Loading overlay */}
       {loading && (
-        <div className="absolute inset-0 z-[700] flex items-center justify-center bg-[#090A0D]/65 backdrop-blur-sm">
-          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#111318] px-4 py-3 text-sm text-zinc-200 shadow-xl">
+        <div className="absolute inset-0 z-[700] flex items-center justify-center bg-[#08090C]/65 backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#101217] px-4 py-3 text-sm text-zinc-200 shadow-xl">
             <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#FF5420]" />
             <span className="font-mono-tech text-xs uppercase tracking-wider">
-              Acquiring satellite &amp; corridor telemetry...
+              Acquiring corridor telemetry...
             </span>
           </div>
         </div>
       )}
 
       {/* Map legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
-          City
+          Location
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-[#FF5420]" />
           Wildfire
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
+          Egress
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />

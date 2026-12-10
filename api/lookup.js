@@ -136,7 +136,158 @@ function haversineMiles(lat1, lon1, lat2, lon2) {
 function windDirectionLabel(deg) {
   if (typeof deg !== 'number' || Number.isNaN(deg)) return 'N/A';
   const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-  return dirs[Math.round(deg / 45) % 8];
+  return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+}
+
+function compassLabelFull(deg) {
+  const dirs = [
+    'North',
+    'Northeast',
+    'East',
+    'Southeast',
+    'South',
+    'Southwest',
+    'West',
+    'Northwest',
+  ];
+  return dirs[Math.round(((deg % 360) + 360) % 360 / 45) % 8];
+}
+
+function bearingDeg(lat1, lon1, lat2, lon2) {
+  const toRad = (d) => (d * Math.PI) / 180;
+  const toDeg = (r) => (r * 180) / Math.PI;
+  const dLon = toRad(lon2 - lon1);
+  const y = Math.sin(dLon) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
+  return (toDeg(Math.atan2(y, x)) + 360) % 360;
+}
+
+function destinationPoint(lat, lon, bearingDegrees, distanceMiles) {
+  const R = 3958.8;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const toDeg = (r) => (r * 180) / Math.PI;
+  const brng = toRad(bearingDegrees);
+  const angDist = distanceMiles / R;
+  const lat1 = toRad(lat);
+  const lon1 = toRad(lon);
+
+  const lat2 = Math.asin(
+    Math.sin(lat1) * Math.cos(angDist) +
+      Math.cos(lat1) * Math.sin(angDist) * Math.cos(brng)
+  );
+  const lon2 =
+    lon1 +
+    Math.atan2(
+      Math.sin(brng) * Math.sin(angDist) * Math.cos(lat1),
+      Math.cos(angDist) - Math.sin(lat1) * Math.sin(lat2)
+    );
+  return [Number(toDeg(lat2).toFixed(5)), Number(toDeg(lon2).toFixed(5))];
+}
+
+function angularDiff(a, b) {
+  const diff = Math.abs(((a - b + 540) % 360) - 180);
+  return diff;
+}
+
+function computeGuidance(city, fire, weather, threatLevel) {
+  if (!fire) {
+    return {
+      fireToCityDeg: null,
+      evacuationBearingDeg: null,
+      evacuationLabel: null,
+      evacuationTarget: null,
+      downwindTowardCity: false,
+      windPushDeg: null,
+      windPushLabel: null,
+      plumeCone: [],
+      commsWindow: {
+        minutesEstimate: null,
+        status: 'stable',
+        label: 'Normal Operations',
+        detail: 'No active wildfire corridor threats within 150 miles.',
+      },
+    };
+  }
+
+  const fireToCity = bearingDeg(fire.lat, fire.lon, city.lat, city.lon);
+  // Meteorological windDeg is where wind blows FROM; downwind push is +180 deg
+  const windPushDeg =
+    weather && typeof weather.windDeg === 'number'
+      ? (weather.windDeg + 180) % 360
+      : fireToCity;
+  const windSpeed = weather?.windMph ?? 10;
+  const downwindTowardCity = angularDiff(windPushDeg, fireToCity) <= 55;
+
+  // Recommend evacuating away from fire, angled away from the downwind plume
+  let evacDeg = fireToCity;
+  if (downwindTowardCity) {
+    const cross = ((windPushDeg - fireToCity + 540) % 360) - 180;
+    evacDeg = (fireToCity + (cross >= 0 ? -35 : 35) + 360) % 360;
+  }
+
+  // Build downwind ember/smoke plume cone polygon (origin + 2 spread edges)
+  const plumeLengthMiles = Math.max(
+    4,
+    Math.min(18, windSpeed * 0.28 + (fire.acres ? Math.sqrt(fire.acres) * 0.025 : 2))
+  );
+  const spreadHalfAngle = windSpeed >= 30 ? 22 : 28;
+  const plumeCone = [
+    [fire.lat, fire.lon],
+    destinationPoint(fire.lat, fire.lon, (windPushDeg - spreadHalfAngle + 360) % 360, plumeLengthMiles),
+    destinationPoint(fire.lat, fire.lon, windPushDeg, plumeLengthMiles * 1.12),
+    destinationPoint(fire.lat, fire.lon, (windPushDeg + spreadHalfAngle) % 360, plumeLengthMiles),
+  ];
+
+  const evacDistance = Math.max(3, Math.min(8, fire.distanceMiles * 0.55));
+  const evacuationTarget = destinationPoint(city.lat, city.lon, evacDeg, evacDistance);
+
+  // Estimate comms degradation window (honest heuristic for pre-blackout prep)
+  let commsWindow;
+  if (threatLevel === 'critical') {
+    const effectiveRateMph = Math.max(2, windSpeed * (downwindTowardCity ? 0.35 : 0.18));
+    const estMinutes = Math.max(
+      12,
+      Math.min(90, Math.round((fire.distanceMiles / effectiveRateMph) * 60))
+    );
+    commsWindow = {
+      minutesEstimate: estMinutes,
+      status: 'imminent',
+      label: `~${estMinutes} min comms window`,
+      detail: downwindTowardCity
+        ? `Wind pushing embers toward ${city.name}. Send check-ins and download offline brief before towers degrade.`
+        : `Fire is within critical corridor range. Expect precautionary power shutoffs or tower congestion.`,
+    };
+  } else if (threatLevel === 'high') {
+    commsWindow = {
+      minutesEstimate: 120,
+      status: 'degrading',
+      label: 'Elevated outage risk',
+      detail:
+        'Backhaul relays near the fire corridor may face smoke attenuation or PSPS shutoffs.',
+    };
+  } else {
+    commsWindow = {
+      minutesEstimate: null,
+      status: 'stable',
+      label: 'Corridor stable',
+      detail:
+        'Regional towers are outside immediate thermal risk; keep offline contacts updated.',
+    };
+  }
+
+  return {
+    fireToCityDeg: Math.round(fireToCity),
+    evacuationBearingDeg: Math.round(evacDeg),
+    evacuationLabel: compassLabelFull(evacDeg),
+    evacuationTarget,
+    downwindTowardCity,
+    windPushDeg: Math.round(windPushDeg),
+    windPushLabel: windDirectionLabel(windPushDeg),
+    plumeCone,
+    commsWindow,
+  };
 }
 
 function computeThreat(distanceMiles, weather, acres) {
@@ -249,21 +400,31 @@ function formatScenarioResponse(scenario, notice = null) {
   const riskRadiusMiles =
     threat.level === 'critical' ? 8 : threat.level === 'high' ? 5 : 3;
 
+  const fireWithDist = {
+    ...scenario.fire,
+    distanceMiles,
+  };
+  const weatherWithDir = {
+    ...scenario.weather,
+    windDir: windDirectionLabel(scenario.weather.windDeg),
+  };
+  const guidance = computeGuidance(
+    scenario.city,
+    fireWithDist,
+    weatherWithDir,
+    threat.level
+  );
+
   return {
     mode: 'demo',
     scenarioId: scenario.id,
     scenarioLabel: scenario.label,
     notice,
     city: scenario.city,
-    weather: {
-      ...scenario.weather,
-      windDir: windDirectionLabel(scenario.weather.windDeg),
-    },
-    fire: {
-      ...scenario.fire,
-      distanceMiles,
-    },
+    weather: weatherWithDir,
+    fire: fireWithDist,
     threat,
+    guidance,
     comms: {
       corridorAddress: scenario.fire.corridorAddress,
       riskRadiusMiles,
@@ -411,13 +572,20 @@ module.exports = async function handler(req, res) {
   const urlObj = new URL(req.url, 'http://localhost');
   const scenarioParam = (urlObj.searchParams.get('scenario') || '').trim().toLowerCase();
   const cityParam = (urlObj.searchParams.get('city') || '').trim();
+  const latParam = urlObj.searchParams.get('lat');
+  const lonParam = urlObj.searchParams.get('lon');
+  const hasCoords =
+    latParam !== null &&
+    lonParam !== null &&
+    !Number.isNaN(Number(latParam)) &&
+    !Number.isNaN(Number(lonParam));
 
   if (scenarioParam && SCENARIOS[scenarioParam]) {
     return res.status(200).json(formatScenarioResponse(SCENARIOS[scenarioParam]));
   }
 
-  if (!cityParam) {
-    return res.status(400).json({ error: 'Please provide a city name.' });
+  if (!cityParam && !hasCoords) {
+    return res.status(400).json({ error: 'Please provide a city name or coordinates.' });
   }
 
   const owmKey = process.env.OWM_API_KEY || process.env.VITE_OWM_API_KEY;
@@ -438,36 +606,57 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    // 1. Geocode city via OpenWeatherMap (HTTPS)
-    const normalizedQuery = normalizeCityQuery(cityParam);
-    const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
-      normalizedQuery
-    )}&limit=1&appid=${encodeURIComponent(owmKey)}`;
-    const geoRes = await fetchJsonWithTimeout(geoUrl);
+    // 1. Resolve city coordinates via direct lat/lon or OpenWeatherMap Geocoding (HTTPS)
+    let city;
+    if (hasCoords) {
+      const lat = Number(latParam);
+      const lon = Number(lonParam);
+      const revGeoUrl = `https://api.openweathermap.org/geo/1.0/reverse?lat=${lat}&lon=${lon}&limit=1&appid=${encodeURIComponent(
+        owmKey
+      )}`;
+      const revGeoRes = await fetchJsonWithTimeout(revGeoUrl).catch(() => ({
+        ok: false,
+        data: null,
+      }));
+      const place = Array.isArray(revGeoRes.data) ? revGeoRes.data[0] : null;
+      city = {
+        name: place?.name || 'Current Location',
+        state: place?.state || '',
+        country: place?.country || '',
+        lat,
+        lon,
+      };
+    } else {
+      const normalizedQuery = normalizeCityQuery(cityParam);
+      const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
+        normalizedQuery
+      )}&limit=1&appid=${encodeURIComponent(owmKey)}`;
+      const geoRes = await fetchJsonWithTimeout(geoUrl);
 
-    if (!geoRes.ok) {
-      return res.status(200).json(
-        formatScenarioResponse(
-          SCENARIOS.paradise,
-          `OpenWeatherMap returned ${geoRes.status}. Falling back to historical scenario telemetry.`
-        )
-      );
+      if (!geoRes.ok) {
+        return res.status(200).json(
+          formatScenarioResponse(
+            SCENARIOS.paradise,
+            `OpenWeatherMap returned ${geoRes.status}. Falling back to historical scenario telemetry.`
+          )
+        );
+      }
+
+      if (!Array.isArray(geoRes.data) || geoRes.data.length === 0) {
+        return res.status(404).json({
+          error: `Could not locate "${cityParam}". Try adding a state code (e.g. "Davis, CA").`,
+        });
+      }
+
+      const place = geoRes.data[0];
+      city = {
+        name: place.name,
+        state: place.state || '',
+        country: place.country || '',
+        lat: place.lat,
+        lon: place.lon,
+      };
     }
-
-    if (!Array.isArray(geoRes.data) || geoRes.data.length === 0) {
-      return res.status(404).json({
-        error: `Could not locate "${cityParam}". Try adding a state code (e.g. "Davis, CA").`,
-      });
-    }
-
-    const place = geoRes.data[0];
-    const city = {
-      name: place.name,
-      state: place.state || '',
-      country: place.country || '',
-      lat: place.lat,
-      lon: place.lon,
-    };
 
     // 2. Fetch live weather + nearest active wildfire (Xweather -> NIFC WFIGS -> NASA EONET)
     const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lon}&units=imperial&appid=${encodeURIComponent(
@@ -599,6 +788,8 @@ module.exports = async function handler(req, res) {
       fire?.acres ?? 0
     );
 
+    const guidance = computeGuidance(city, fire, weather, threat.level);
+
     const comms = fire
       ? {
           corridorAddress: fire.corridorAddress,
@@ -633,6 +824,7 @@ module.exports = async function handler(req, res) {
       weather,
       fire,
       threat,
+      guidance,
       comms,
     });
   } catch (err) {

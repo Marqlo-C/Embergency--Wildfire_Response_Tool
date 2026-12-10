@@ -36,6 +36,25 @@ export interface ThreatAssessment {
   summary: string;
 }
 
+export interface CommsWindowInfo {
+  minutesEstimate: number | null;
+  status: 'imminent' | 'degrading' | 'stable';
+  label: string;
+  detail: string;
+}
+
+export interface GuidanceInfo {
+  fireToCityDeg: number | null;
+  evacuationBearingDeg: number | null;
+  evacuationLabel: string | null;
+  evacuationTarget: [number, number] | null;
+  downwindTowardCity: boolean;
+  windPushDeg: number | null;
+  windPushLabel: string | null;
+  plumeCone: [number, number][];
+  commsWindow: CommsWindowInfo;
+}
+
 export interface CommsSector {
   id: string;
   name: string;
@@ -62,6 +81,7 @@ export interface LookupResult {
   weather: WeatherInfo | null;
   fire: FireInfo | null;
   threat: ThreatAssessment;
+  guidance: GuidanceInfo;
   comms: CommsInfo;
 }
 
@@ -73,8 +93,8 @@ export interface ScenarioPreset {
 }
 
 export const SCENARIO_PRESETS: ScenarioPreset[] = [
-  { id: 'paradise', label: 'Paradise, CA', region: 'Camp Fire 2018', tag: 'Historical' },
+  { id: 'paradise', label: 'Paradise, CA', region: 'Camp Fire 2018', tag: '2018' },
   { id: 'palisades', label: 'Pacific Palisades', region: 'Santa Ana Corridor', tag: 'Sim' },
-  { id: 'lahaina', label: 'Lahaina, HI', region: 'West Maui 2023', tag: 'Historical' },
+  { id: 'lahaina', label: 'Lahaina, HI', region: 'West Maui 2023', tag: '2023' },
   { id: 'redding', label: 'Redding, CA', region: 'Shasta / Hwy 299', tag: 'Sim' },
 ];
