@@ -24,7 +24,7 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
       )}
 
       {/* 1. Wildfire Proximity */}
-      <div className="p-5">
+      <div className="p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Flame className="h-4 w-4 text-[#FF5420]" />
@@ -73,7 +73,7 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
       </div>
 
       {/* 2. Communications Corridor Exposure */}
-      <div className="p-5">
+      <div className="p-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
             <Radio className="h-4 w-4 text-amber-400" />
@@ -127,7 +127,7 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
 
       {/* 3. Fire-Weather & Wind Alignment */}
       {data.weather && (
-        <div className="p-5">
+        <div className="p-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-200">
               Fire-Weather Telemetry

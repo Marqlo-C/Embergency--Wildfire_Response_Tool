@@ -608,6 +608,7 @@ async function fetchSafeHavens(city, fire) {
         : true;
 
     const cleanName = (a.NAME || 'Medical Center')
+      .replace(/(\S)-\s+/g, '$1 - ')
       .toLowerCase()
       .replace(/\b\w/g, (c) => c.toUpperCase());
     const cleanCity = (a.CITY || '')

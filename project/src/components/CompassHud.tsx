@@ -16,13 +16,13 @@ export function CompassHud({
   if (windPushDeg === null && evacuationBearingDeg === null) return null;
 
   return (
-    <div className="pointer-events-auto flex items-center gap-3 rounded-xl border border-white/12 bg-[#08090C]/90 px-3 py-2 backdrop-blur-md shadow-xl shadow-black/50">
+    <div className="pointer-events-auto flex items-center gap-2.5 rounded-xl border border-white/12 bg-[#08090C]/90 px-2.5 py-2 shadow-xl shadow-black/50 backdrop-blur-md sm:gap-3 sm:px-3">
       {/* Live Rotating SVG Compass Dial */}
       <svg
-        width="52"
-        height="52"
+        width="44"
+        height="44"
         viewBox="0 0 56 56"
-        className="shrink-0"
+        className="shrink-0 sm:h-[52px] sm:w-[52px]"
         aria-label="Live wind and safe exit compass"
       >
         <circle
@@ -95,8 +95,8 @@ export function CompassHud({
         <circle cx="28" cy="28" r="2.8" fill="#F4F4F5" />
       </svg>
 
-      {/* Crisp Readouts */}
-      <div className="space-y-1 text-[11px] leading-tight">
+      {/* Crisp Readouts (compact on mobile so it never touches the scale bar) */}
+      <div className="hidden space-y-1 text-[11px] leading-tight sm:block">
         {evacuationLabel && (
           <div className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full bg-emerald-400" />

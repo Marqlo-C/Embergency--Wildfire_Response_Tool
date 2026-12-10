@@ -253,7 +253,7 @@ export function App() {
             {data?.airQuality && (
               <span
                 title={`EPA Air Quality Index: ${data.airQuality.epaAqi} (${data.airQuality.category})`}
-                className={`hidden items-center gap-1.5 rounded-lg border px-2.5 py-1.5 font-mono-tech text-xs font-medium sm:inline-flex ${
+                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono-tech text-[11px] font-medium sm:gap-1.5 sm:px-2.5 sm:text-xs ${
                   data.airQuality.epaAqi > 150
                     ? 'border-red-500/40 bg-red-500/15 text-red-200'
                     : data.airQuality.epaAqi > 100
@@ -492,7 +492,7 @@ export function App() {
                   </div>
 
                   <span
-                    className={`rounded-md border px-2 py-1 font-mono-tech text-[10px] uppercase tracking-wider ${
+                    className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 font-mono-tech text-[10px] uppercase tracking-wider ${
                       data.mode === 'live'
                         ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                         : 'border-orange-500/30 bg-orange-500/10 text-orange-200'

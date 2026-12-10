@@ -80,7 +80,7 @@ export function TowerExplorer({
             <button
               type="button"
               onClick={() => setListTab('towers')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                 listTab === 'towers'
                   ? 'bg-[#1A1D26] text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
@@ -95,14 +95,15 @@ export function TowerExplorer({
             <button
               type="button"
               onClick={() => setListTab('hospitals')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-xs font-semibold transition sm:px-3 ${
                 listTab === 'hospitals'
                   ? 'bg-[#1A1D26] text-white'
                   : 'text-zinc-400 hover:text-zinc-200'
               }`}
             >
               <Building2 className="h-3.5 w-3.5 text-emerald-400" />
-              Hospitals &amp; Routing
+              <span className="sm:hidden">Hospitals</span>
+              <span className="hidden sm:inline">Hospitals &amp; Routing</span>
               <span className="font-mono-tech text-[10px] text-zinc-400">
                 ({safeHavens.length})
               </span>
@@ -223,7 +224,13 @@ export function TowerExplorer({
                     </p>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono-tech text-[11px] text-zinc-500">
                       <span>{hosp.distanceFromCityMiles} mi from {city.name}</span>
-                      {hosp.trauma && <span>{hosp.trauma}</span>}
+                      {hosp.trauma && (
+                        <span>
+                          {/trauma|level/i.test(hosp.trauma)
+                            ? hosp.trauma
+                            : `Trauma ${hosp.trauma}`}
+                        </span>
+                      )}
                       {hosp.beds && <span>{hosp.beds} beds</span>}
                       {hosp.helipad && <span>Helipad</span>}
                     </div>
@@ -265,15 +272,15 @@ export function TowerExplorer({
       <div className="flex flex-col divide-y divide-white/[0.08] overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5">
         {airQuality && aqiStyle && (
           <div className="p-5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <Wind className="h-4 w-4 text-sky-400" />
-                <h2 className="font-display text-base font-semibold text-white">
+                <Wind className="h-4 w-4 shrink-0 text-sky-400" />
+                <h2 className="whitespace-nowrap font-display text-base font-semibold text-white">
                   Smoke &amp; Air Quality
                 </h2>
               </div>
               <span
-                className={`rounded border px-2 py-0.5 font-mono-tech text-[11px] font-semibold ${aqiStyle.badge}`}
+                className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono-tech text-[11px] font-semibold ${aqiStyle.badge}`}
               >
                 AQI {airQuality.epaAqi} · {airQuality.category}
               </span>

@@ -415,8 +415,8 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
       }`}
     >
       {/* Map top overlay bar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex flex-wrap items-center justify-between gap-2 p-3.5">
-        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-center justify-between gap-2 p-2.5 sm:p-3.5">
+        <div className="pointer-events-auto hidden shrink-0 items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md md:flex">
           <Layers className="h-3.5 w-3.5 text-[#FF5420]" />
           <span className="font-mono-tech text-[11px] uppercase tracking-wider text-zinc-200">
             Corridor Map
@@ -428,7 +428,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           )}
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+        <div className="pointer-events-auto flex max-w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
             onClick={() =>
@@ -504,61 +504,70 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         </div>
       </div>
 
-      {/* Leaflet mount */}
-      <div ref={containerRef} className="relative z-0 h-full w-full flex-1 isolate" />
+      {/* Leaflet mount + floating Compass HUD */}
+      <div className="relative flex-1">
+        <div ref={containerRef} className="relative z-0 h-full w-full isolate" />
 
-      {/* Loading overlay */}
-      {loading && (
-        <div className="absolute inset-0 z-[700] flex items-center justify-center bg-[#08090C]/65 backdrop-blur-sm">
-          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#101217] px-4 py-3 text-sm text-zinc-200 shadow-xl">
-            <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#FF5420]" />
-            <span className="font-mono-tech text-xs uppercase tracking-wider">
-              Acquiring corridor telemetry...
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* Bottom-left stack: Live Rotating Compass HUD + Legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-col items-start gap-2">
         {data?.fire && (
-          <CompassHud
-            windPushDeg={data.guidance.windPushDeg}
-            windMph={data.weather?.windMph ?? null}
-            evacuationBearingDeg={data.guidance.evacuationBearingDeg}
-            evacuationLabel={data.guidance.evacuationLabel}
-            downwindTowardCity={data.guidance.downwindTowardCity}
-          />
+          <div className="pointer-events-none absolute bottom-3 left-3 z-[600]">
+            <CompassHud
+              windPushDeg={data.guidance.windPushDeg}
+              windMph={data.weather?.windMph ?? null}
+              evacuationBearingDeg={data.guidance.evacuationBearingDeg}
+              evacuationLabel={data.guidance.evacuationLabel}
+              downwindTowardCity={data.guidance.downwindTowardCity}
+            />
+          </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
-          Location
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-[#FF5420]" />
-          Wildfire
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          Safe Exit
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />
-          Cell Tower
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-3 rounded bg-yellow-400" />
-          Power Grid
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-emerald-400 text-[9px] font-bold leading-none text-emerald-400">
-            +
+        {/* Loading overlay */}
+        {loading && (
+          <div className="absolute inset-0 z-[700] flex items-center justify-center bg-[#08090C]/65 backdrop-blur-sm">
+            <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#101217] px-4 py-3 text-sm text-zinc-200 shadow-xl">
+              <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#FF5420]" />
+              <span className="font-mono-tech text-xs uppercase tracking-wider">
+                Acquiring corridor telemetry...
+              </span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Dedicated Legend Footer Bar (never overlaps zoom, scale, or attribution) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.08] bg-[#0B0D11] px-3.5 py-2 text-[11px] text-zinc-400">
+        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-sky-400" />
+            Location
           </span>
-          Hospital
-        </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-[#FF5420]" />
+            Wildfire
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            Safe Exit
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-sm border border-amber-400 bg-amber-400/20" />
+            Cell Tower
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3 rounded bg-yellow-400" />
+            Power Grid
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex h-3 w-3 items-center justify-center rounded-full border border-emerald-400 text-[9px] font-bold leading-none text-emerald-400">
+              +
+            </span>
+            Hospital
+          </span>
         </div>
+        {data?.fire && (
+          <span className="font-mono-tech text-[10px] text-zinc-500">
+            {data.fire.distanceMiles} mi fire vector
+          </span>
+        )}
       </div>
     </div>
   );
