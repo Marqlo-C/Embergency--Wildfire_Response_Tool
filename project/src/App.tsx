@@ -9,6 +9,8 @@ import {
   Wind,
   ChevronDown,
   History,
+  BellRing,
+  BellOff,
 } from 'lucide-react';
 import { EmberCanvas } from './components/EmberCanvas';
 import { EmbergencyLogo } from './components/EmbergencyLogo';
@@ -55,18 +57,66 @@ export function App() {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [alarmActive, setAlarmActive] = useState(false);
+  const [autoWatch, setAutoWatch] = useState(false);
+  const [watchOpen, setWatchOpen] = useState(false);
+  const [lastCheckTime, setLastCheckTime] = useState<string | null>(null);
+  const [triggerReason, setTriggerReason] = useState<string | null>(null);
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
   const [replaysOpen, setReplaysOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
-
-  const fetchLookup = async (params: {
+  const lastQueryParamsRef = useRef<{
     city?: string;
     scenario?: string;
     lat?: number;
     lon?: number;
-  }) => {
-    setLoading(true);
-    setError(null);
+  }>({ scenario: 'paradise' });
+
+  const evaluateAutoTriggers = (result: LookupResult): string | null => {
+    if (result.mode !== 'live') return null;
+    const nws = (result.alerts || []).filter((a) => !a.isHistorical);
+    if (nws.length > 0) return `Official NWS Alert: ${nws[0].event}`;
+    const atRiskTowers = result.comms.sectors.filter((s) => s.status === 'At Risk').length;
+    if (atRiskTowers > 0) {
+      return `${atRiskTowers} nearby FCC cell ${atRiskTowers === 1 ? 'tower is' : 'towers are'} in the fire zone — send texts now.`;
+    }
+    if (
+      result.fire &&
+      (result.fire.distanceMiles <= 10 || result.threat.level === 'critical')
+    ) {
+      return `${result.fire.name} is ${result.fire.distanceMiles} mi away — prepare to evacuate.`;
+    }
+    return null;
+  };
+
+  const fireAutoAlarm = (reason: string, result: LookupResult) => {
+    setTriggerReason(reason);
+    const started = emergencyAlarm.start();
+    setAlarmActive(started);
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted'
+    ) {
+      new Notification(`Embergency Alert · ${result.city.name}`, {
+        body: reason,
+      });
+    }
+  };
+
+  const fetchLookup = async (
+    params: {
+      city?: string;
+      scenario?: string;
+      lat?: number;
+      lon?: number;
+    },
+    options?: { silent?: boolean }
+  ) => {
+    lastQueryParamsRef.current = params;
+    if (!options?.silent) {
+      setLoading(true);
+      setError(null);
+    }
 
     try {
       let qs = '';
@@ -82,27 +132,58 @@ export function App() {
       const json = await res.json();
 
       if (!res.ok) {
-        setError(json.error || 'Could not retrieve wildfire telemetry.');
+        if (!options?.silent) {
+          setError(json.error || 'Could not retrieve wildfire telemetry.');
+        }
         return;
       }
 
       const result = json as LookupResult;
       setData(result);
-      setSelectedTowerId(null);
-      setActiveScenario(params.scenario ?? null);
+      setLastCheckTime(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      if (!options?.silent) {
+        setSelectedTowerId(null);
+        setActiveScenario(params.scenario ?? null);
+      }
       cacheCorridorBrief(result);
+
+      if (autoWatch) {
+        const reason = evaluateAutoTriggers(result);
+        if (reason && !emergencyAlarm.isPlaying()) {
+          fireAutoAlarm(reason, result);
+        }
+      }
     } catch {
-      const cached = loadCachedCorridorBrief();
-      if (cached && !data) {
-        setData(cached.data);
-        setError('Offline mode: showing your last cached corridor brief.');
-      } else {
-        setError('Network error while contacting telemetry proxy. Please try again.');
+      if (!options?.silent) {
+        const cached = loadCachedCorridorBrief();
+        if (cached && !data) {
+          setData(cached.data);
+          setError('Offline mode: showing your last cached corridor brief.');
+        } else {
+          setError('Network error while contacting telemetry proxy. Please try again.');
+        }
       }
     } finally {
-      setLoading(false);
+      if (!options?.silent) {
+        setLoading(false);
+      }
     }
   };
+
+  // Background 60-second live watchdog when Auto-Watch is armed
+  useEffect(() => {
+    if (!autoWatch) return;
+    const interval = window.setInterval(() => {
+      const p = lastQueryParamsRef.current;
+      if (!p.scenario) {
+        void fetchLookup(p, { silent: true });
+      }
+    }, 60_000);
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoWatch]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -138,9 +219,43 @@ export function App() {
     if (alarmActive) {
       emergencyAlarm.stop();
       setAlarmActive(false);
+      setTriggerReason(null);
     } else {
       const started = emergencyAlarm.start();
       setAlarmActive(started);
+      setTriggerReason('Manual alarm test');
+    }
+  };
+
+  const handleToggleAutoWatch = async () => {
+    if (autoWatch) {
+      setAutoWatch(false);
+      emergencyAlarm.stop();
+      setAlarmActive(false);
+      setTriggerReason(null);
+      return;
+    }
+
+    // Request OS notification permission on user gesture
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'default'
+    ) {
+      void Notification.requestPermission();
+    }
+
+    setAutoWatch(true);
+    setLastCheckTime(
+      new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    );
+
+    // Check current live corridor immediately upon arming
+    if (data && data.mode === 'live') {
+      const reason = evaluateAutoTriggers(data);
+      if (reason) {
+        fireAutoAlarm(reason, data);
+      }
     }
   };
 
@@ -270,32 +385,142 @@ export function App() {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={handleToggleAlarm}
-              aria-pressed={alarmActive}
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition ${
-                alarmActive
-                  ? 'border-red-500 bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.5)]'
-                  : 'border-white/[0.09] bg-white/[0.04] text-zinc-200 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-200'
-              }`}
-            >
+            {/* Auto-Watch Evacuation Monitor & Alarm Popover */}
+            <div className="relative">
               {alarmActive ? (
-                <>
+                <button
+                  type="button"
+                  onClick={handleToggleAlarm}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-red-500 bg-red-600 px-3 py-1.5 text-xs font-semibold text-white shadow-[0_0_20px_rgba(220,38,38,0.55)] transition hover:bg-red-500"
+                >
                   <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
                     <span className="eq-bar-1 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
                     <span className="eq-bar-2 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
                     <span className="eq-bar-3 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
                   </span>
                   <span>Silence</span>
-                </>
+                </button>
               ) : (
-                <>
-                  <Volume2 className="h-3.5 w-3.5 text-[#FF5420]" />
-                  <span className="hidden sm:inline">Alarm</span>
-                </>
+                <button
+                  type="button"
+                  onClick={() => setWatchOpen((o) => !o)}
+                  aria-expanded={watchOpen}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition ${
+                    autoWatch
+                      ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
+                      : 'border-white/[0.09] bg-white/[0.04] text-zinc-200 hover:border-white/20 hover:text-white'
+                  }`}
+                >
+                  {autoWatch ? (
+                    <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
+                  ) : (
+                    <BellRing className="h-3.5 w-3.5 text-[#FF5420]" />
+                  )}
+                  <span className="hidden sm:inline">
+                    {autoWatch ? 'Watching' : 'Auto-Watch'}
+                  </span>
+                </button>
               )}
-            </button>
+
+              {watchOpen && (
+                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-white/[0.11] bg-[#0B0D14]/95 p-4 shadow-2xl shadow-black/80 backdrop-blur-2xl">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-semibold text-white">
+                        Auto-Alarm Watchdog
+                      </p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
+                        Polls your live city every 60s and triggers the siren + OS alert
+                        before towers fail.
+                      </p>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleToggleAutoWatch}
+                    className={`mt-3 inline-flex w-full items-center justify-center gap-2 rounded-xl px-3 py-2 text-xs font-semibold transition ${
+                      autoWatch
+                        ? 'border border-white/12 bg-white/[0.06] text-zinc-200 hover:bg-white/[0.1]'
+                        : 'btn-ember text-white'
+                    }`}
+                  >
+                    {autoWatch ? (
+                      <>
+                        <BellOff className="h-3.5 w-3.5" />
+                        Disarm Auto-Watch
+                      </>
+                    ) : (
+                      <>
+                        <BellRing className="h-3.5 w-3.5" />
+                        Arm Live Auto-Alarm
+                      </>
+                    )}
+                  </button>
+
+                  {data?.mode === 'demo' && autoWatch && (
+                    <p className="mt-2 text-[11px] text-amber-300/90">
+                      Viewing a replay — switch to a live city or GPS to monitor in real
+                      time.
+                    </p>
+                  )}
+
+                  {/* Live Trigger Conditions */}
+                  <div className="mt-3.5 space-y-1.5 border-t border-white/[0.07] pt-3 text-[11px]">
+                    <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+                      Auto-Triggers On
+                    </p>
+                    <div className="flex items-center justify-between text-zinc-300">
+                      <span>Official NWS Alert</span>
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          liveNwsAlerts.length > 0 ? 'bg-red-400' : 'bg-zinc-600'
+                        }`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-300">
+                      <span>FCC Cell Tower in Fire Zone</span>
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          data?.comms.sectors.some((s) => s.status === 'At Risk')
+                            ? 'bg-red-400'
+                            : 'bg-zinc-600'
+                        }`}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-zinc-300">
+                      <span>Wildfire &lt; 10 mi / Critical</span>
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          data?.fire &&
+                          (data.fire.distanceMiles <= 10 ||
+                            data.threat.level === 'critical')
+                            ? 'bg-red-400'
+                            : 'bg-zinc-600'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-[11px]">
+                    <span className="font-mono-tech text-zinc-500">
+                      {lastCheckTime ? `Checked ${lastCheckTime}` : 'Standby'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setWatchOpen(false);
+                        handleToggleAlarm();
+                      }}
+                      className="inline-flex items-center gap-1 text-zinc-400 transition hover:text-red-300"
+                    >
+                      <Volume2 className="h-3 w-3" />
+                      Test Siren
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -424,6 +649,24 @@ export function App() {
           >
             <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
             <span>{error}</span>
+          </div>
+        )}
+
+        {/* Active Auto-Alarm Trigger Banner (only shown while alarm is actively sounding) */}
+        {alarmActive && triggerReason && (
+          <div className="alarm-banner-active mb-3 flex items-center justify-between gap-3 rounded-xl border border-red-500 bg-red-950/75 px-4 py-2.5 text-xs text-red-100">
+            <div className="flex items-center gap-2.5">
+              <Siren className="h-4 w-4 shrink-0 text-red-400" />
+              <span className="font-semibold">ALARM TRIGGERED:</span>
+              <span>{triggerReason}</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleToggleAlarm}
+              className="shrink-0 rounded-full bg-red-600 px-3 py-1 font-semibold text-white transition hover:bg-red-500"
+            >
+              Silence
+            </button>
           </div>
         )}
 
