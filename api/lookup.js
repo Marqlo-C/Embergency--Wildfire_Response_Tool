@@ -917,21 +917,33 @@ async function fetchEonetNearestFire(lat, lon, radiusMiles = 150) {
   return { ok: true, fire: closest };
 }
 
-const US_STATE_CODES = new Set([
-  'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
-  'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
-  'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ',
-  'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC',
-  'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'DC',
-]);
+const US_STATE_NAMES = {
+  AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California',
+  CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia',
+  HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa',
+  KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland',
+  MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri',
+  MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey',
+  NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio',
+  OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina',
+  SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont',
+  VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming',
+  DC: 'District of Columbia',
+};
 
-function normalizeCityQuery(raw) {
+function parseCityQuery(raw) {
   const trimmed = raw.trim();
   const match = trimmed.match(/^(.+?),\s*([A-Za-z]{2})$/);
-  if (match && US_STATE_CODES.has(match[2].toUpperCase())) {
-    return `${match[1].trim()},${match[2].toUpperCase()},US`;
+  if (match) {
+    const code = match[2].toUpperCase();
+    if (US_STATE_NAMES[code]) {
+      return {
+        query: `${match[1].trim()},${code},US`,
+        expectedState: US_STATE_NAMES[code],
+      };
+    }
   }
-  return trimmed;
+  return { query: trimmed, expectedState: null };
 }
 
 async function fetchLiveHotspots(limit = 4) {
@@ -1059,10 +1071,10 @@ module.exports = async function handler(req, res) {
         lon,
       };
     } else {
-      const normalizedQuery = normalizeCityQuery(cityParam);
+      const { query: normalizedQuery, expectedState } = parseCityQuery(cityParam);
       const geoUrl = `https://api.openweathermap.org/geo/1.0/direct?q=${encodeURIComponent(
         normalizedQuery
-      )}&limit=1&appid=${encodeURIComponent(owmKey)}`;
+      )}&limit=5&appid=${encodeURIComponent(owmKey)}`;
       const geoRes = await fetchJsonWithTimeout(geoUrl);
 
       if (!geoRes.ok) {
@@ -1080,7 +1092,14 @@ module.exports = async function handler(req, res) {
         });
       }
 
-      const place = geoRes.data[0];
+      const place =
+        (expectedState &&
+          geoRes.data.find(
+            (p) =>
+              p.state &&
+              p.state.toLowerCase() === expectedState.toLowerCase()
+          )) ||
+        geoRes.data[0];
       city = {
         name: place.name,
         state: place.state || '',

@@ -62,10 +62,22 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         points.push(data.guidance.evacuationTarget);
       }
       const bounds = L.latLngBounds(points);
-      map.fitBounds(bounds.pad(0.38), { maxZoom: 12, animate: true, duration: 0.7 });
+      map.fitBounds(bounds, {
+        paddingTopLeft: [48, 64],
+        paddingBottomRight: [48, 48],
+        maxZoom: 12,
+        animate: true,
+        duration: 0.65,
+      });
     } else {
-      map.setView([data.city.lat, data.city.lon], 10, { animate: true });
+      map.setView([data.city.lat, data.city.lon], 12, { animate: true });
     }
+  };
+
+  const focusTown = () => {
+    const map = mapRef.current;
+    if (!map || !data) return;
+    map.setView([data.city.lat, data.city.lon], 12, { animate: true, duration: 0.65 });
   };
 
   useEffect(() => {
@@ -397,12 +409,21 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
 
           <button
             type="button"
+            onClick={focusTown}
+            title="Zoom in on town streets"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-sky-400/40 hover:text-sky-200"
+          >
+            <span>Town</span>
+          </button>
+
+          <button
+            type="button"
             onClick={fitView}
-            title="Recenter map"
+            title="Fit town and fire corridor"
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
           >
             <Crosshair className="h-3.5 w-3.5" />
-            <span className="hidden sm:inline">Recenter</span>
+            <span className="hidden sm:inline">Fit All</span>
           </button>
         </div>
       </div>
