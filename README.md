@@ -1,49 +1,82 @@
-# Embergency
+# embergency.
 
-Wildfire proximity & communications corridor threat intelligence — originally built at **HackDavis 2025** for the California GovOps challenge, redesigned for production deployment on Vercel.
+Live wildfire proximity, smoke, power-grid and cell-tower status for any US city — plus tools to act before the towers go down.
 
-## What It Does
+Built at HackDavis 2025 for the California GovOps challenge. During the 2018 Camp Fire, 17 cell towers failed and 56% of the first 4,272 emergency alert calls never connected. Embergency shows who is exposed, which way to leave, and what to do while there is still signal.
 
-Given any city (or one of the built-in historical/simulated California & Hawaii wildfire scenarios), Embergency:
-1. **Geocodes the city & pulls fire-weather telemetry** (temperature, wind speed/direction, humidity) via OpenWeatherMap over HTTPS.
-2. **Locates the nearest active wildfire** within 150 miles using Xweather (when configured) with automatic free, zero-key fallback to **NIFC WFIGS** (National Interagency Fire Center) and **NASA EONET**, computing distance, burn area, containment, and an overall Threat Index (0–100).
-3. **Maps the affected communications corridor** via Unwired Labs reverse geocoding and plots the city, fire perimeter, distance vector, and estimated relay exposure zones on an interactive dark Leaflet tactical map.
+## What you get
 
-All API calls are proxied through a Vercel Serverless Function (`/api/lookup`) so API keys are never exposed in the frontend bundle. If live API keys are absent or a free trial expires, the app gracefully falls back to built-in historical scenarios (e.g., the 2018 Camp Fire).
+Search a city, use GPS, or tap one of the active fires listed in the top bar.
 
----
+| Panel | Shows |
+|---|---|
+| **Map** | Fire location and mapped perimeter, wind-driven ember plume, safe-exit direction, FCC cell towers, high-voltage power lines, hospitals, distance and scale. Streets / satellite basemap. |
+| **Act Now** | Cell outage risk, one-tap SOS text with your GPS, directions to the nearest hospital away from the fire, 911, share, offline brief, read-aloud briefing, pre-blackout checklist. |
+| **Towers & Care** | Nearby FCC-registered towers (carrier, address, height, distance to fire, risk status) and open acute-care hospitals with trauma level and call/route buttons. |
+| **Smoke & Air** | US EPA AQI with PM2.5 / PM10 / CO, wildfire details, fire weather, official resources. |
 
-## Deploying to Vercel
+**Auto-Watch** (header) polls your live location every 60 seconds and sounds a siren plus an OS notification when any of these hit:
 
-This repo includes a root [`vercel.json`](vercel.json) configured for zero-friction deployment:
-- **Build Command**: `cd project && npm run build`
-- **Output Directory**: `project/dist`
-- **Serverless Function**: `api/lookup.js` → `/api/lookup`
+- an official NWS alert is active for your coordinates
+- an FCC cell tower sits inside the fire zone (≤ 6 mi)
+- a wildfire is within 10 mi or the threat level is critical
 
-Add the following environment variables in your Vercel project settings for live telemetry (optional — historical/simulated scenarios work out of the box without keys):
+Switching to a safe location silences it. Replays (Camp Fire 2018, Lahaina 2023, Palisades 2025) never trigger it.
 
-| Variable | Service | Sign-up |
-|---|---|---|
-| `OWM_API_KEY` | OpenWeatherMap (geocoding + weather) | https://home.openweathermap.org/users/sign_up |
-| `XWEATHER_CLIENT_ID` | Xweather (closest active wildfire) | https://signup.xweather.com/developer |
-| `XWEATHER_CLIENT_SECRET` | Xweather (closest active wildfire) | https://signup.xweather.com/developer |
-| `UNWIREDLABS_TOKEN` | Unwired Labs (corridor reverse geocoding) | https://my.unwiredlabs.com/trial |
-
----
-
-## Running Locally
+## Run it
 
 ```bash
 cd project
-cp .env.example .env   # optional: add your API keys
+cp .env.example .env     # optional, see below
 npm install
-npm run dev
+npm run dev              # http://localhost:5173
 ```
 
-Vite automatically mounts `api/lookup.js` at `http://localhost:5173/api/lookup` during local development.
+Vite serves `api/lookup.js` at `/api/lookup`, the same way Vercel does.
 
----
+Only `OWM_API_KEY` is needed for live city lookups. Without it the app falls back to the Camp Fire replay.
 
-## Inspiration (HackDavis 2025)
+| Variable | Used for | Required |
+|---|---|---|
+| `OWM_API_KEY` | Geocoding, weather, air quality ([OpenWeatherMap](https://home.openweathermap.org/users/sign_up)) | For live search |
+| `UNWIREDLABS_TOKEN` | Street address of the fire corridor ([Unwired Labs](https://my.unwiredlabs.com/trial)) | No |
+| `XWEATHER_CLIENT_ID`, `XWEATHER_CLIENT_SECRET` | Wildfire feed ([Xweather](https://signup.xweather.com/developer), 30-day trial) | No |
 
-During California's 2018 Camp Fire, **17 cell towers were downed** and **56% of the 4,272 initial emergency alert calls failed**, contributing to the loss of 85 lives. Embergency was built to give first responders and residents fast visibility into when active wildfires threaten local communications infrastructure.
+## Deploy to Vercel
+
+Import the repo. [`vercel.json`](vercel.json) builds `project/`, serves `project/dist`, and exposes `api/lookup.js` as a serverless function. Add the variables above in project settings. Keys stay server-side and never reach the browser bundle.
+
+## Data sources
+
+| Data | Source | Key |
+|---|---|---|
+| Active wildfires and perimeters | NIFC WFIGS, then NASA EONET (Xweather first if configured) | None |
+| Cell towers | FCC licensing data via HIFLD | None |
+| Power transmission lines | HIFLD | None |
+| Hospitals | HIFLD (open acute-care) | None |
+| Official alerts | National Weather Service | None |
+| Weather, air quality, geocoding | OpenWeatherMap | Yes |
+
+## Limits
+
+- **US only.** Towers, power lines, hospitals and alerts are US datasets.
+- **Cell tower status is a proximity estimate** (distance to the fire), not live carrier outage data. Towers are FCC-registered locations, not signal coverage.
+- **Safe-exit direction is a compass bearing** away from the fire and wind plume, not road routing. Use the hospital directions link for roads.
+- **The ember plume and threat score are heuristics**, not a fire-spread simulation.
+- **Replays use fixed fire, wind and smoke snapshots.** Towers and hospitals in them are real.
+- Auto-Watch only runs while the page is open.
+- Always follow official evacuation orders from local authorities.
+
+## Contributing
+
+Issues and PRs welcome. The frontend is React, TypeScript and Tailwind in `project/`; the lookup logic is a single file, `api/lookup.js`.
+
+```bash
+cd project
+npm run lint
+npm run build
+```
+
+## License
+
+None specified yet.
