@@ -53,13 +53,8 @@ export function EmbergencyLogo({ compact = false }: EmbergencyLogoProps) {
       </svg>
 
       {!compact && (
-        <span className="flex flex-col leading-none">
-          <span className="font-display text-[17px] font-bold tracking-[-0.03em] text-white">
-            EMBER<span className="text-[#FF5420]">GENCY</span>
-          </span>
-          <span className="mt-0.5 font-mono-tech text-[9px] uppercase tracking-[0.18em] text-zinc-500">
-            Wildfire · Grid · Comms
-          </span>
+        <span className="font-display text-[17px] font-bold tracking-[-0.03em] text-white">
+          EMBER<span className="text-[#FF5420]">GENCY</span>
         </span>
       )}
     </span>
