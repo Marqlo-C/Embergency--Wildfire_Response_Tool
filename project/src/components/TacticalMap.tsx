@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Crosshair, Radio, Wind, Layers, Zap } from 'lucide-react';
+import { Crosshair, Radio, Wind, Layers, Zap, Satellite } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
+import { CompassHud } from './CompassHud';
 
 interface TacticalMapProps {
   data: LookupResult | null;
@@ -13,8 +14,10 @@ interface TacticalMapProps {
 export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
   const towerMarkersRef = useRef<Map<string, L.Marker>>(new Map());
+  const [basemap, setBasemap] = useState<'dark' | 'satellite'>('dark');
   const [showComms, setShowComms] = useState(true);
   const [showPowerGrid, setShowPowerGrid] = useState(true);
   const [showPlume, setShowPlume] = useState(true);
@@ -32,21 +35,48 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     L.control.scale({ imperial: true, metric: true, position: 'bottomright' }).addTo(map);
 
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19,
     }).addTo(map);
 
     const group = L.layerGroup().addTo(map);
     mapRef.current = map;
+    tileLayerRef.current = tiles;
     layerGroupRef.current = group;
 
     return () => {
       map.remove();
       mapRef.current = null;
+      tileLayerRef.current = null;
       layerGroupRef.current = null;
     };
   }, []);
+
+  // Swap tile layer when switching between Dark Tactical and Aerial Satellite
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+    const nextTiles =
+      basemap === 'satellite'
+        ? L.tileLayer(
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            {
+              attribution: '&copy; Esri, Maxar, Earthstar Geographics',
+              maxZoom: 18,
+            }
+          )
+        : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '&copy; OpenStreetMap contributors',
+            maxZoom: 19,
+          });
+    nextTiles.addTo(map);
+    nextTiles.bringToBack();
+    tileLayerRef.current = nextTiles;
+  }, [basemap]);
 
   const fitView = () => {
     const map = mapRef.current;
@@ -379,7 +409,11 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
   }, [focusedTowerId]);
 
   return (
-    <div className="relative flex h-[460px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:h-[580px]">
+    <div
+      className={`relative flex h-[480px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:h-[600px] ${
+        basemap === 'satellite' ? 'map-mode-satellite' : 'map-mode-dark'
+      }`}
+    >
       {/* Map top overlay bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex flex-wrap items-center justify-between gap-2 p-3.5">
         <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-xs backdrop-blur-md">
@@ -394,43 +428,58 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           )}
         </div>
 
-        <div className="pointer-events-auto flex items-center gap-1.5">
+        <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() =>
+              setBasemap((b) => (b === 'dark' ? 'satellite' : 'dark'))
+            }
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
+              basemap === 'satellite'
+                ? 'border-sky-400/50 bg-sky-500/20 text-sky-100 hover:bg-sky-500/30'
+                : 'border-white/10 bg-[#08090C]/90 text-zinc-300 hover:border-white/25 hover:text-white'
+            }`}
+          >
+            <Satellite className="h-3 w-3" />
+            <span>{basemap === 'satellite' ? 'Satellite' : 'Streets'}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setShowPlume((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
               showPlume
                 ? 'border-orange-500/40 bg-orange-500/15 text-orange-200 hover:bg-orange-500/25'
                 : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <Wind className="h-3.5 w-3.5" />
-            <span>Wind Plume</span>
+            <Wind className="h-3 w-3" />
+            <span>Plume</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowPowerGrid((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
               showPowerGrid
                 ? 'border-yellow-400/40 bg-yellow-400/15 text-yellow-200 hover:bg-yellow-400/25'
                 : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <Zap className="h-3.5 w-3.5" />
-            <span>Power Grid</span>
+            <Zap className="h-3 w-3" />
+            <span>Grid</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowComms((v) => !v)}
-            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium backdrop-blur-md transition ${
               showComms
                 ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
                 : 'border-white/10 bg-[#08090C]/90 text-zinc-400 hover:text-zinc-200'
             }`}
           >
-            <Radio className="h-3.5 w-3.5" />
+            <Radio className="h-3 w-3" />
             <span>Towers</span>
           </button>
 
@@ -438,7 +487,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             type="button"
             onClick={focusTown}
             title="Zoom in on town streets"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-sky-400/40 hover:text-sky-200"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2 py-1 text-[11px] text-zinc-300 backdrop-blur-md transition hover:border-sky-400/40 hover:text-sky-200"
           >
             <span>Town</span>
           </button>
@@ -447,9 +496,9 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
             type="button"
             onClick={fitView}
             title="Fit town and fire corridor"
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#08090C]/90 px-2 py-1 text-[11px] text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
           >
-            <Crosshair className="h-3.5 w-3.5" />
+            <Crosshair className="h-3 w-3" />
             <span className="hidden sm:inline">Fit All</span>
           </button>
         </div>
@@ -470,8 +519,19 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         </div>
       )}
 
-      {/* Map legend */}
-      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
+      {/* Bottom-left stack: Live Rotating Compass HUD + Legend */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-col items-start gap-2">
+        {data?.fire && (
+          <CompassHud
+            windPushDeg={data.guidance.windPushDeg}
+            windMph={data.weather?.windMph ?? null}
+            evacuationBearingDeg={data.guidance.evacuationBearingDeg}
+            evacuationLabel={data.guidance.evacuationLabel}
+            downwindTowardCity={data.guidance.downwindTowardCity}
+          />
+        )}
+
+        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#08090C]/90 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
           Location
@@ -498,6 +558,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
           </span>
           Hospital
         </span>
+        </div>
       </div>
     </div>
   );

@@ -1,13 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Search,
-  Flame,
   AlertCircle,
   Loader2,
   Github,
   LocateFixed,
   Volume2,
-  VolumeX,
   ShieldAlert,
   ShieldCheck,
   AlertTriangle,
@@ -17,6 +15,7 @@ import {
   Wind,
 } from 'lucide-react';
 import { EmberCanvas } from './components/EmberCanvas';
+import { EmbergencyLogo } from './components/EmbergencyLogo';
 import { TacticalMap } from './components/TacticalMap';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { ActionDeck } from './components/ActionDeck';
@@ -183,21 +182,29 @@ export function App() {
   const isEmergency =
     data && (data.threat.level === 'critical' || data.threat.level === 'high');
 
+  const ambientGlow =
+    data?.threat.level === 'critical'
+      ? 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(220,38,38,0.16),transparent_70%)]'
+      : data?.threat.level === 'high'
+        ? 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(255,84,32,0.14),transparent_70%)]'
+        : data?.threat.level === 'moderate'
+          ? 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(245,158,11,0.10),transparent_70%)]'
+          : 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(16,185,129,0.08),transparent_70%)]';
+
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[#08090C] text-zinc-100">
+      <div
+        aria-hidden="true"
+        className={`pointer-events-none fixed inset-0 z-0 transition-all duration-700 ${ambientGlow}`}
+      />
       <EmberCanvas />
 
       {/* Top Command Bar */}
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#08090C]/90 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
-          <a href="#top" className="flex items-center gap-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#FF5420]/35 bg-[#FF5420]/15">
-              <Flame className="h-4 w-4 text-[#FF5420]" />
-            </span>
-            <span className="font-display text-base font-bold tracking-tight text-white">
-              EMBERGENCY
-            </span>
+          <a href="#top" aria-label="Embergency Home">
+            <EmbergencyLogo />
           </a>
 
           {/* Integrated Omnibox Search + GPS */}
@@ -271,7 +278,11 @@ export function App() {
             >
               {alarmActive ? (
                 <>
-                  <VolumeX className="h-3.5 w-3.5" />
+                  <span className="flex h-3.5 items-end gap-[2px]" aria-hidden="true">
+                    <span className="eq-bar-1 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
+                    <span className="eq-bar-2 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
+                    <span className="eq-bar-3 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
+                  </span>
                   <span>Silence</span>
                 </>
               ) : (
@@ -304,7 +315,7 @@ export function App() {
               Active Now
             </span>
             {liveHotspots.length > 0 ? (
-              liveHotspots.map((spot) => {
+              liveHotspots.slice(0, 3).map((spot) => {
                 const isSelected = !activeScenario && activeHotspotId === spot.id;
                 const acresLabel =
                   spot.acres !== null
@@ -455,7 +466,7 @@ export function App() {
             />
           </div>
 
-          <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5 lg:h-[580px]">
+          <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5 lg:h-[600px]">
             {/* Pinned Threat Header */}
             {data ? (
               <div className="border-b border-white/[0.08] p-5">

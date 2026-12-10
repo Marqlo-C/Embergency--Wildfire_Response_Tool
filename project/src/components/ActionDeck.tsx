@@ -3,7 +3,6 @@ import {
   Volume2,
   VolumeX,
   MessageSquareWarning,
-  Copy,
   Check,
   Download,
   PhoneCall,
@@ -14,6 +13,7 @@ import {
   Clock,
   Navigation,
   Siren,
+  Share2,
 } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
 import {
@@ -88,8 +88,20 @@ export function ActionDeck({
   };
 
   const handleCopySos = async () => {
+    const text = buildSosMessage(data);
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: `Embergency Alert · ${data.city.name}`,
+          text,
+        });
+        return;
+      } catch {
+        // user dismissed or share unsupported; fall back to clipboard
+      }
+    }
     try {
-      await navigator.clipboard.writeText(buildSosMessage(data));
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2200);
     } catch {
@@ -209,12 +221,12 @@ export function ActionDeck({
             {copied ? (
               <>
                 <Check className="h-4 w-4 text-emerald-400" />
-                SOS Packet Copied
+                Alert Copied
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4 text-zinc-300" />
-                Copy GPS Packet
+                <Share2 className="h-4 w-4 text-zinc-300" />
+                Share / Copy GPS
               </>
             )}
           </button>
