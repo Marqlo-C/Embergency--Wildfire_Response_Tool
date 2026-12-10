@@ -151,9 +151,20 @@ export function App() {
 
       if (autoWatch) {
         const reason = evaluateAutoTriggers(result);
-        if (reason && !emergencyAlarm.isPlaying()) {
-          fireAutoAlarm(reason, result);
+        if (reason) {
+          setTriggerReason(reason);
+          if (!emergencyAlarm.isPlaying()) {
+            fireAutoAlarm(reason, result);
+          }
+        } else if (emergencyAlarm.isPlaying()) {
+          emergencyAlarm.stop();
+          setAlarmActive(false);
+          setTriggerReason(null);
         }
+      } else if (emergencyAlarm.isPlaying()) {
+        emergencyAlarm.stop();
+        setAlarmActive(false);
+        setTriggerReason(null);
       }
     } catch {
       if (!options?.silent) {
