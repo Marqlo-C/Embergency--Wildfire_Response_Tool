@@ -291,6 +291,98 @@ async function fetchJsonWithTimeout(url, timeoutMs = 8000) {
   }
 }
 
+async function fetchNifcNearestFire(lat, lon, radiusMiles = 150) {
+  const distanceMeters = Math.round(radiusMiles * 1609.34);
+  const params = new URLSearchParams({
+    where: "IncidentTypeCategory='WF'",
+    geometry: `${lon},${lat}`,
+    geometryType: 'esriGeometryPoint',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    distance: String(distanceMeters),
+    units: 'esriSRUnit_Meter',
+    outFields:
+      'IncidentName,IncidentSize,PercentContained,POOCity,POOState,ModifiedOnDateTime_dt',
+    returnGeometry: 'true',
+    outSR: '4326',
+    resultRecordCount: '50',
+    f: 'json',
+  });
+  const url = `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 8000);
+  if (!res.ok || !Array.isArray(res.data?.features)) {
+    return { ok: false, fire: null };
+  }
+
+  let closest = null;
+  for (const feat of res.data.features) {
+    const fx = feat.geometry?.x;
+    const fy = feat.geometry?.y;
+    if (typeof fx !== 'number' || typeof fy !== 'number') continue;
+    const dist = haversineMiles(lat, lon, fy, fx);
+    if (dist <= radiusMiles && (!closest || dist < closest.distanceMiles)) {
+      const attrs = feat.attributes || {};
+      const stateClean = attrs.POOState ? attrs.POOState.replace(/^US-/, '') : '';
+      const placeFallback = [attrs.POOCity, stateClean].filter(Boolean).join(', ');
+      closest = {
+        name: attrs.IncidentName ? `${attrs.IncidentName} Fire` : 'Active Wildfire',
+        lat: fy,
+        lon: fx,
+        acres:
+          typeof attrs.IncidentSize === 'number'
+            ? Math.round(attrs.IncidentSize)
+            : null,
+        containment:
+          typeof attrs.PercentContained === 'number'
+            ? Math.round(attrs.PercentContained)
+            : null,
+        updatedAt: attrs.ModifiedOnDateTime_dt
+          ? new Date(attrs.ModifiedOnDateTime_dt).toISOString()
+          : null,
+        distanceMiles: Number(dist.toFixed(1)),
+        placeFallback,
+        source: 'NIFC WFIGS',
+      };
+    }
+  }
+  return { ok: true, fire: closest };
+}
+
+async function fetchEonetNearestFire(lat, lon, radiusMiles = 150) {
+  const url =
+    'https://eonet.gsfc.nasa.gov/api/v3/events?category=wildfires&status=open&limit=100';
+  const res = await fetchJsonWithTimeout(url, 8000);
+  if (!res.ok || !Array.isArray(res.data?.events)) {
+    return { ok: false, fire: null };
+  }
+
+  let closest = null;
+  for (const ev of res.data.events) {
+    const geom = Array.isArray(ev.geometry) ? ev.geometry[0] : null;
+    const coords = geom?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const [fx, fy] = coords;
+    const dist = haversineMiles(lat, lon, fy, fx);
+    if (dist <= radiusMiles && (!closest || dist < closest.distanceMiles)) {
+      closest = {
+        name: ev.title || 'Active Wildfire',
+        lat: fy,
+        lon: fx,
+        acres:
+          geom?.magnitudeUnit === 'acres' && typeof geom.magnitudeValue === 'number'
+            ? Math.round(geom.magnitudeValue)
+            : null,
+        containment: null,
+        updatedAt: geom?.date || null,
+        distanceMiles: Number(dist.toFixed(1)),
+        placeFallback: '',
+        source: 'NASA EONET',
+      };
+    }
+  }
+  return { ok: true, fire: closest };
+}
+
 const US_STATE_CODES = new Set([
   'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA',
   'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD',
@@ -336,11 +428,11 @@ module.exports = async function handler(req, res) {
   const unwiredToken =
     process.env.UNWIREDLABS_TOKEN || process.env.VITE_UNWIREDLABS_TOKEN;
 
-  if (!owmKey || !xweatherId || !xweatherSecret) {
+  if (!owmKey) {
     return res.status(200).json(
       formatScenarioResponse(
         SCENARIOS.paradise,
-        'Live API keys are not configured on this deployment. Showing the 2018 Camp Fire historical scenario.'
+        'OpenWeatherMap API key is not configured on this deployment. Showing the 2018 Camp Fire historical scenario.'
       )
     );
   }
@@ -377,17 +469,28 @@ module.exports = async function handler(req, res) {
       lon: place.lon,
     };
 
-    // 2. Fetch live weather + nearest active wildfire in parallel
+    // 2. Fetch live weather + nearest active wildfire (Xweather -> NIFC WFIGS -> NASA EONET)
     const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?lat=${city.lat}&lon=${city.lon}&units=imperial&appid=${encodeURIComponent(
       owmKey
     )}`;
-    const fireUrl = `https://data.api.xweather.com/fires/closest?p=${city.lat},${city.lon}&limit=1&radius=150mi&format=json&client_id=${encodeURIComponent(
-      xweatherId
-    )}&client_secret=${encodeURIComponent(xweatherSecret)}`;
 
-    const [weatherRes, fireRes] = await Promise.all([
-      fetchJsonWithTimeout(weatherUrl).catch(() => ({ ok: false, data: null })),
-      fetchJsonWithTimeout(fireUrl).catch(() => ({ ok: false, data: null })),
+    const weatherPromise = fetchJsonWithTimeout(weatherUrl).catch(() => ({
+      ok: false,
+      data: null,
+    }));
+
+    const xweatherPromise =
+      xweatherId && xweatherSecret
+        ? fetchJsonWithTimeout(
+            `https://data.api.xweather.com/fires/closest?p=${city.lat},${city.lon}&limit=1&radius=150mi&format=json&client_id=${encodeURIComponent(
+              xweatherId
+            )}&client_secret=${encodeURIComponent(xweatherSecret)}`
+          ).catch(() => ({ ok: false, data: null }))
+        : Promise.resolve({ ok: false, data: null });
+
+    const [weatherRes, xweatherRes] = await Promise.all([
+      weatherPromise,
+      xweatherPromise,
     ]);
 
     const weather =
@@ -405,29 +508,69 @@ module.exports = async function handler(req, res) {
           }
         : null;
 
-    let fire = null;
+    let rawFire = null;
+    let fireSource = null;
     let notice = null;
 
-    if (!fireRes.ok || fireRes.data?.success === false) {
-      notice =
-        'Xweather live wildfire feed unavailable (check API credentials or trial limits). Showing live weather only.';
-    } else if (Array.isArray(fireRes.data?.response) && fireRes.data.response.length > 0) {
-      const f = fireRes.data.response[0];
-      const fireLat = f.loc?.lat;
-      const fireLon = f.loc?.long;
-      const distanceMiles = Number(
-        haversineMiles(city.lat, city.lon, fireLat, fireLon).toFixed(1)
-      );
+    if (xweatherRes.ok && xweatherRes.data?.success !== false) {
+      fireSource = 'Xweather';
+      if (Array.isArray(xweatherRes.data?.response) && xweatherRes.data.response.length > 0) {
+        const f = xweatherRes.data.response[0];
+        const fireLat = f.loc?.lat;
+        const fireLon = f.loc?.long;
+        rawFire = {
+          name: f.report?.name || 'Unnamed Active Wildfire',
+          lat: fireLat,
+          lon: fireLon,
+          acres: f.report?.areaAC ?? null,
+          containment: f.report?.perContained ?? null,
+          updatedAt: f.report?.timestamp
+            ? new Date(f.report.timestamp * 1000).toISOString()
+            : null,
+          distanceMiles: Number(
+            haversineMiles(city.lat, city.lon, fireLat, fireLon).toFixed(1)
+          ),
+          placeFallback: f.place?.name
+            ? `${f.place.name}${f.place.state ? `, ${f.place.state}` : ''}`
+            : '',
+          source: 'Xweather',
+        };
+      }
+    } else {
+      // Fallback to free, official NIFC WFIGS (US) then NASA EONET (Global)
+      const nifc = await fetchNifcNearestFire(city.lat, city.lon, 150).catch(() => ({
+        ok: false,
+        fire: null,
+      }));
+      if (nifc.ok) {
+        fireSource = 'NIFC WFIGS';
+        rawFire = nifc.fire;
+      } else {
+        const eonet = await fetchEonetNearestFire(city.lat, city.lon, 150).catch(() => ({
+          ok: false,
+          fire: null,
+        }));
+        if (eonet.ok) {
+          fireSource = 'NASA EONET';
+          rawFire = eonet.fire;
+        } else {
+          notice =
+            'Live wildfire feeds are temporarily unreachable. Showing live weather telemetry only.';
+        }
+      }
+    }
 
+    let fire = null;
+    if (rawFire) {
       // 3. Reverse geocode the fire's corridor via Unwired Labs (if token set)
-      let corridorAddress = f.place?.name
-        ? `${f.place.name}${f.place.state ? `, ${f.place.state}` : ''}`
-        : `${fireLat.toFixed(4)}, ${fireLon.toFixed(4)}`;
+      let corridorAddress =
+        rawFire.placeFallback ||
+        `${rawFire.lat.toFixed(4)}, ${rawFire.lon.toFixed(4)}`;
 
-      if (unwiredToken && fireLat != null && fireLon != null) {
+      if (unwiredToken && rawFire.lat != null && rawFire.lon != null) {
         const revUrl = `https://us1.unwiredlabs.com/v2/reverse?token=${encodeURIComponent(
           unwiredToken
-        )}&lat=${fireLat}&lon=${fireLon}`;
+        )}&lat=${rawFire.lat}&lon=${rawFire.lon}`;
         const revRes = await fetchJsonWithTimeout(revUrl).catch(() => ({
           ok: false,
           data: null,
@@ -438,16 +581,15 @@ module.exports = async function handler(req, res) {
       }
 
       fire = {
-        name: f.report?.name || 'Unnamed Active Wildfire',
-        lat: fireLat,
-        lon: fireLon,
-        acres: f.report?.areaAC ?? null,
-        containment: f.report?.perContained ?? null,
-        updatedAt: f.report?.timestamp
-          ? new Date(f.report.timestamp * 1000).toISOString()
-          : null,
-        distanceMiles,
+        name: rawFire.name,
+        lat: rawFire.lat,
+        lon: rawFire.lon,
+        acres: rawFire.acres,
+        containment: rawFire.containment,
+        updatedAt: rawFire.updatedAt,
+        distanceMiles: rawFire.distanceMiles,
         corridorAddress,
+        source: rawFire.source || fireSource,
       };
     }
 
@@ -485,6 +627,7 @@ module.exports = async function handler(req, res) {
 
     return res.status(200).json({
       mode: 'live',
+      fireSource,
       notice,
       city,
       weather,

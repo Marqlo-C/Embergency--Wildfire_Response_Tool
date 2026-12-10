@@ -357,9 +357,9 @@ export function App() {
                 2. Active Wildfire Proximity
               </h3>
               <p className="mt-2 text-xs leading-relaxed text-zinc-400">
-                Queries Xweather&apos;s closest-fire endpoint within a 150-mile radius,
-                extracting perimeter coordinates, acreage, containment, and Haversine
-                distance.
+                Queries live active wildfire feeds within 150 miles (Xweather, with
+                automatic zero-key fallback to official NIFC WFIGS &amp; NASA EONET) to
+                extract perimeter coordinates, acreage, and Haversine distance.
               </p>
             </div>
 

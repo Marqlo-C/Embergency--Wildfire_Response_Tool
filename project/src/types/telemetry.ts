@@ -26,6 +26,7 @@ export interface FireInfo {
   updatedAt: string | null;
   distanceMiles: number;
   corridorAddress: string;
+  source?: string | null;
 }
 
 export interface ThreatAssessment {
@@ -53,6 +54,7 @@ export interface CommsInfo {
 
 export interface LookupResult {
   mode: 'live' | 'demo';
+  fireSource?: string | null;
   scenarioId?: string;
   scenarioLabel?: string;
   notice?: string | null;

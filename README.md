@@ -6,7 +6,7 @@ Wildfire proximity & communications corridor threat intelligence — originally 
 
 Given any city (or one of the built-in historical/simulated California & Hawaii wildfire scenarios), Embergency:
 1. **Geocodes the city & pulls fire-weather telemetry** (temperature, wind speed/direction, humidity) via OpenWeatherMap over HTTPS.
-2. **Locates the nearest active wildfire** within 150 miles via Xweather, computing distance, burn area, containment, and an overall Threat Index (0–100).
+2. **Locates the nearest active wildfire** within 150 miles using Xweather (when configured) with automatic free, zero-key fallback to **NIFC WFIGS** (National Interagency Fire Center) and **NASA EONET**, computing distance, burn area, containment, and an overall Threat Index (0–100).
 3. **Maps the affected communications corridor** via Unwired Labs reverse geocoding and plots the city, fire perimeter, distance vector, and estimated relay exposure zones on an interactive dark Leaflet tactical map.
 
 All API calls are proxied through a Vercel Serverless Function (`/api/lookup`) so API keys are never exposed in the frontend bundle. If live API keys are absent or a free trial expires, the app gracefully falls back to built-in historical scenarios (e.g., the 2018 Camp Fire).

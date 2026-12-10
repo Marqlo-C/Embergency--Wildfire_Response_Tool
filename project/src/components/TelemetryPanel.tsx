@@ -113,7 +113,11 @@ export function TelemetryPanel({ data, loading }: TelemetryPanelProps) {
                 : 'border-orange-500/30 bg-orange-500/10 text-orange-300'
             }`}
           >
-            {data.mode === 'live' ? 'Live Feed' : data.scenarioLabel || 'Simulated'}
+            {data.mode === 'live'
+              ? data.fireSource
+                ? `Live · ${data.fireSource}`
+                : 'Live Feed'
+              : data.scenarioLabel || 'Simulated'}
           </span>
         </div>
 
