@@ -275,7 +275,7 @@ export function TowerExplorer({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Wind className="h-4 w-4 shrink-0 text-sky-400" />
-                <h2 className="whitespace-nowrap font-display text-base font-semibold text-white">
+                <h2 className="whitespace-nowrap font-display text-[17px] font-semibold text-white">
                   Smoke &amp; Air Quality
                 </h2>
               </div>
@@ -329,7 +329,7 @@ export function TowerExplorer({
         <div className="p-5">
           <div className="flex items-center gap-2">
             <Smartphone className="h-4 w-4 text-[#FF5420]" />
-            <h3 className="font-display text-sm font-semibold text-white">
+            <h3 className="font-display text-[15px] font-semibold text-white">
               If Your Cell Service Drops
             </h3>
           </div>

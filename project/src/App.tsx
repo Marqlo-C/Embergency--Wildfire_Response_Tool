@@ -238,7 +238,7 @@ export function App() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FF5420] px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-[#e54819] disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Scan'}
             </button>
@@ -406,10 +406,10 @@ export function App() {
           </div>
         )}
 
-        {/* Active Emergency Status Strip (pure directive — actions live in the right panel) */}
+        {/* Active Emergency Status Strip (balanced full-width directive) */}
         {isEmergency && data && (
           <div
-            className={`mb-4 flex items-center gap-3 rounded-xl border px-4 py-2.5 ${
+            className={`mb-4 flex flex-col justify-between gap-2 rounded-xl border px-4 py-2.5 sm:flex-row sm:items-center ${
               alarmActive
                 ? 'alarm-banner-active border-red-500 bg-red-950/75'
                 : data.threat.level === 'critical'
@@ -417,24 +417,30 @@ export function App() {
                   : 'border-orange-500/35 bg-orange-950/25'
             }`}
           >
-            <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
-            <div className="text-xs leading-relaxed">
-              {data.mode === 'demo' && (
-                <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
-                  Historical Demo
+            <div className="flex items-center gap-2.5 text-[13px] leading-snug">
+              <ShieldAlert className="h-4 w-4 shrink-0 text-red-400" />
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {data.mode === 'demo' && (
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider text-orange-200">
+                    Historical Demo
+                  </span>
+                )}
+                <span className="font-mono-tech text-xs font-semibold uppercase tracking-wider text-red-200">
+                  {data.threat.label} · {data.guidance.commsWindow.label}
                 </span>
-              )}
-              <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
-                {data.threat.label} · {data.guidance.commsWindow.label}
-              </span>
-              <span className="mx-2 text-zinc-500">|</span>
-              <span className="text-zinc-200">
-                {data.fire?.name} ({data.fire?.distanceMiles} mi).
-                {data.guidance.evacuationLabel
-                  ? ` Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
-                  : ''}
-              </span>
+                <span className="hidden text-zinc-500 sm:inline">|</span>
+                <span className="text-zinc-200">
+                  {data.fire?.name} ({data.fire?.distanceMiles} mi)
+                </span>
+              </div>
             </div>
+
+            {data.guidance.evacuationLabel && (
+              <span className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono-tech text-xs font-semibold text-emerald-300 sm:self-auto">
+                <Compass className="h-3.5 w-3.5" />
+                Head {data.guidance.evacuationLabel} · {data.guidance.evacuationBearingDeg}°
+              </span>
+            )}
           </div>
         )}
 
@@ -456,7 +462,7 @@ export function App() {
                   <div className="flex items-center gap-2.5">
                     <ThreatIcon className="h-5 w-5 text-zinc-100" />
                     <div>
-                      <h1 className="font-display text-lg font-bold text-white">
+                      <h1 className="font-display text-2xl font-bold leading-tight text-white">
                         {data.city.name}
                         {data.city.state ? `, ${data.city.state}` : ''}
                       </h1>
