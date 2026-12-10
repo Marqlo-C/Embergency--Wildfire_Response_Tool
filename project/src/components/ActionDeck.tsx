@@ -34,7 +34,7 @@ const CHECKLIST_STORAGE_KEY = 'embergency:pre-blackout-checklist:v1';
 const CHECKLIST_ITEMS = [
   {
     id: 'sms-pin',
-    label: 'Text GPS pin & egress direction to an out-of-area contact',
+    label: 'Text GPS pin & escape direction to an out-of-area contact',
     sub: 'SMS clears congested towers faster than voice calls',
   },
   {
@@ -166,9 +166,9 @@ export function ActionDeck({
               <Compass className="h-4 w-4 text-emerald-400" />
               <div>
                 <p className="text-xs font-medium text-zinc-200">
-                  Recommended Egress:{' '}
+                  Escape Direction:{' '}
                   <span className="font-semibold text-emerald-300">
-                    {evacuationLabel}
+                    Head {evacuationLabel}
                   </span>
                 </p>
                 <p className="text-[11px] text-zinc-400">

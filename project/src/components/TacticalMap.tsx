@@ -101,7 +101,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
       L.marker(data.guidance.evacuationTarget, { icon: egressIcon })
         .bindPopup(
           `<div style="font-size:12px;line-height:1.45;">
-            <div style="font-weight:600;color:#34D399;">Recommended Egress Vector</div>
+            <div style="font-weight:600;color:#34D399;">Escape Direction</div>
             <div>Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°)</div>
             <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">Oriented away from fire &amp; downwind ember plume</div>
           </div>`
@@ -417,7 +417,7 @@ export function TacticalMap({ data, loading, focusedTowerId }: TacticalMapProps)
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
-          Egress
+          Escape Direction
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />

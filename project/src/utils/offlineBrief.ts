@@ -8,7 +8,7 @@ export function buildSosMessage(data: LookupResult): string {
 
   if (data.fire) {
     const egress = data.guidance.evacuationLabel
-      ? ` Recommended egress: ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
+      ? ` Escape direction: Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
       : '';
     return `EMBERGENCY CHECK-IN (${data.threat.label}): I am near ${cityLabel} (${coords}). Nearest wildfire: ${data.fire.name}, ${data.fire.distanceMiles} mi away near ${data.comms.corridorAddress}.${egress} Sending now before local cell towers may go down.`;
   }
@@ -46,7 +46,7 @@ export function buildOfflineEscapeText(data: LookupResult): string {
       `Burn Area:       ${data.fire.acres !== null ? `${data.fire.acres.toLocaleString()} acres` : 'Unreported'}`,
       `Containment:     ${data.fire.containment !== null ? `${data.fire.containment}%` : 'Unreported'}`,
       `Affected Area:   ${data.comms.corridorAddress}`,
-      `Egress Bearing:  ${data.guidance.evacuationLabel || 'Away from fire'} (${data.guidance.evacuationBearingDeg ?? 'N/A'}°)`,
+      `Escape Dir:      Head ${data.guidance.evacuationLabel || 'Away from fire'} (${data.guidance.evacuationBearingDeg ?? 'N/A'}°)`,
       ''
     );
   }
