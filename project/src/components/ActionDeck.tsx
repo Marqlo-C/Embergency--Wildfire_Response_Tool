@@ -129,7 +129,7 @@ export function ActionDeck({ data }: ActionDeckProps) {
             href={primaryRouteUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs transition hover:bg-emerald-500/20"
+            className="flex items-center justify-between gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.07] px-3.5 py-2.5 text-xs shadow-[inset_0_1px_0_rgba(52,211,153,0.12)] transition hover:border-emerald-400/35 hover:bg-emerald-500/[0.12]"
           >
             <div className="flex min-w-0 items-center gap-2">
               <Navigation className="h-4 w-4 shrink-0 text-emerald-400" />

@@ -59,15 +59,15 @@ export function InfrastructurePanel({
 
   return (
     <div className="flex flex-col">
-      {/* Compact Sub-Toggle */}
-      <div className="flex items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
-        <div className="flex items-center gap-1 rounded-lg bg-[#07080C] p-0.5">
+      {/* Compact Pill Sub-Toggle */}
+      <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-2.5">
+        <div className="flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] p-0.5">
           <button
             type="button"
             onClick={() => setSubTab('towers')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+            className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
               subTab === 'towers'
-                ? 'bg-[#1A1D26] text-white'
+                ? 'bg-white/[0.10] text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
@@ -76,9 +76,9 @@ export function InfrastructurePanel({
           <button
             type="button"
             onClick={() => setSubTab('hospitals')}
-            className={`rounded-md px-2.5 py-1 text-xs font-medium transition ${
+            className={`rounded-full px-2.5 py-1 text-xs font-medium transition ${
               subTab === 'hospitals'
-                ? 'bg-[#1A1D26] text-white'
+                ? 'bg-white/[0.10] text-white'
                 : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >

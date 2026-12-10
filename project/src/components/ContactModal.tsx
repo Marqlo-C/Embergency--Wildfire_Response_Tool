@@ -30,12 +30,12 @@ export function ContactModal({ open, onClose }: ContactModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-labelledby="contact-modal-title"
     >
-      <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#111318] p-6 shadow-2xl">
+      <div className="panel-surface relative w-full max-w-md rounded-2xl p-6">
         <button
           type="button"
           onClick={handleResetAndClose}

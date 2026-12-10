@@ -7,6 +7,8 @@ import {
   Volume2,
   Siren,
   Wind,
+  ChevronDown,
+  History,
 } from 'lucide-react';
 import { EmberCanvas } from './components/EmberCanvas';
 import { EmbergencyLogo } from './components/EmbergencyLogo';
@@ -54,6 +56,7 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [alarmActive, setAlarmActive] = useState(false);
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
+  const [replaysOpen, setReplaysOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
 
   const fetchLookup = async (params: {
@@ -194,18 +197,18 @@ export function App() {
       />
       <EmberCanvas />
 
-      {/* Top Command Bar */}
-      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#08090C]/90 backdrop-blur-xl">
+      {/* Seamless Frosted Carbon Header */}
+      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-[#06070A]/75 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           {/* Brand */}
           <a href="#top" aria-label="Embergency Home">
             <EmbergencyLogo />
           </a>
 
-          {/* Integrated Omnibox Search + GPS */}
+          {/* Integrated Glass Omnibox Search + GPS */}
           <form
             onSubmit={handleSubmit}
-            className="order-3 flex w-full items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0D0F15] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition focus-within:border-[#FF5420]/55 focus-within:bg-[#10131B] md:order-2 md:max-w-lg md:flex-1"
+            className="order-3 flex w-full items-center gap-1.5 rounded-full border border-white/[0.09] bg-white/[0.04] p-1 pl-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition hover:bg-white/[0.06] focus-within:border-[#FF5420]/50 focus-within:bg-white/[0.07] md:order-2 md:max-w-lg md:flex-1"
           >
             <div className="relative flex flex-1 items-center">
               <Search className="pointer-events-none absolute left-3 h-4 w-4 text-zinc-500" />
@@ -218,7 +221,7 @@ export function App() {
                 aria-label="City name"
                 className="w-full bg-transparent py-1.5 pl-9 pr-10 text-sm text-white placeholder-zinc-500 outline-none"
               />
-              <kbd className="pointer-events-none absolute right-2 hidden rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-500 sm:inline">
+              <kbd className="pointer-events-none absolute right-2 hidden rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono-tech text-[10px] text-zinc-500 sm:inline">
                 ⌘K
               </kbd>
             </div>
@@ -229,7 +232,7 @@ export function App() {
               disabled={locating || loading}
               title="Use my current GPS location"
               aria-label="Use my current GPS location"
-              className="inline-flex items-center justify-center rounded-lg p-1.5 text-zinc-400 transition hover:bg-white/[0.06] hover:text-sky-300 disabled:opacity-50"
+              className="inline-flex items-center justify-center rounded-full p-1.5 text-zinc-400 transition hover:bg-white/[0.08] hover:text-sky-300 disabled:opacity-50"
             >
               {locating ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -241,7 +244,7 @@ export function App() {
             <button
               type="submit"
               disabled={loading}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-zinc-100 px-3.5 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-60"
             >
               {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Scan'}
             </button>
@@ -254,11 +257,11 @@ export function App() {
                 type="button"
                 onClick={() => setActiveTab('env')}
                 title={`View Smoke & Air Quality (${data.airQuality.category})`}
-                className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1.5 font-mono-tech text-[11px] font-medium transition hover:brightness-110 sm:gap-1.5 sm:px-2.5 sm:text-xs ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 font-mono-tech text-[11px] font-medium backdrop-blur-md transition hover:brightness-110 sm:gap-1.5 sm:px-3 sm:text-xs ${
                   data.airQuality.epaAqi > 150
-                    ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                    ? 'border-red-500/35 bg-red-500/12 text-red-200'
                     : data.airQuality.epaAqi > 100
-                      ? 'border-orange-500/40 bg-orange-500/15 text-orange-200'
+                      ? 'border-orange-500/35 bg-orange-500/12 text-orange-200'
                       : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                 }`}
               >
@@ -271,10 +274,10 @@ export function App() {
               type="button"
               onClick={handleToggleAlarm}
               aria-pressed={alarmActive}
-              className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition ${
                 alarmActive
-                  ? 'border-red-500 bg-red-600 text-white'
-                  : 'border-white/12 bg-[#101217] text-zinc-300 hover:border-red-500/40 hover:text-red-200'
+                  ? 'border-red-500 bg-red-600 text-white shadow-[0_0_20px_rgba(220,38,38,0.5)]'
+                  : 'border-white/[0.09] bg-white/[0.04] text-zinc-200 hover:border-red-500/40 hover:bg-red-500/10 hover:text-red-200'
               }`}
             >
               {alarmActive ? (
@@ -296,87 +299,118 @@ export function App() {
           </div>
         </div>
 
-        {/* Live Active US Wildfires (dynamic from NIFC) | Historical Replays */}
-        <div className="border-t border-white/[0.06] bg-[#0B0D11]/90">
-          <div className="mx-auto flex max-w-[1600px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
-            {/* Group 1: Dynamic Live Active US Fires */}
-            <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-              Active Now
-            </span>
-            {liveHotspots.length > 0 ? (
-              liveHotspots.slice(0, 3).map((spot) => {
-                const isSelected = !activeScenario && activeHotspotId === spot.id;
-                const acresLabel =
-                  spot.acres !== null
-                    ? spot.acres >= 1000
-                      ? `${Math.round(spot.acres / 1000)}k ac`
-                      : `${spot.acres} ac`
-                    : null;
-                return (
-                  <button
-                    key={spot.id}
-                    type="button"
-                    onClick={() => {
-                      setQuery(spot.label);
-                      setActiveHotspotId(spot.id);
-                      fetchLookup({ city: spot.label });
-                    }}
-                    title={`${spot.fireName} Fire near ${spot.label}`}
-                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
-                      isSelected
-                        ? 'bg-emerald-500/15 font-medium text-emerald-200'
-                        : 'text-zinc-400 hover:bg-white/[0.04] hover:text-emerald-300'
-                    }`}
-                  >
-                    <span>{spot.label}</span>
-                    {acresLabel && (
-                      <span className="font-mono-tech text-[10px] text-zinc-500">
-                        {acresLabel}
-                      </span>
-                    )}
-                  </button>
-                );
-              })
-            ) : (
-              <span className="shrink-0 font-mono-tech text-[11px] text-zinc-500">
-                Scanning active US wildfires...
+        {/* Live Active US Wildfires Strip + Tucked Replays Popover */}
+        <div className="border-t border-white/[0.05] bg-white/[0.015]">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
+            <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
+              <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                Active Now
               </span>
-            )}
+              {liveHotspots.length > 0 ? (
+                liveHotspots.slice(0, 4).map((spot) => {
+                  const isSelected = !activeScenario && activeHotspotId === spot.id;
+                  const acresLabel =
+                    spot.acres !== null
+                      ? spot.acres >= 1000
+                        ? `${Math.round(spot.acres / 1000)}k ac`
+                        : `${spot.acres} ac`
+                      : null;
+                  return (
+                    <button
+                      key={spot.id}
+                      type="button"
+                      onClick={() => {
+                        setQuery(spot.label);
+                        setActiveHotspotId(spot.id);
+                        setReplaysOpen(false);
+                        fetchLookup({ city: spot.label });
+                      }}
+                      title={`${spot.fireName} Fire near ${spot.label}`}
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition ${
+                        isSelected
+                          ? 'bg-emerald-500/15 font-medium text-emerald-200'
+                          : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-100'
+                      }`}
+                    >
+                      <span>{spot.label}</span>
+                      {acresLabel && (
+                        <span className="font-mono-tech text-[10px] text-zinc-500">
+                          {acresLabel}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              ) : (
+                <span className="shrink-0 font-mono-tech text-[11px] text-zinc-500">
+                  Scanning active US wildfires...
+                </span>
+              )}
+            </div>
 
-            <span
-              aria-hidden="true"
-              className="mx-1 h-4 w-px shrink-0 bg-white/10"
-            />
-
-            {/* Group 2: Replays (chronological) */}
-            <span className="shrink-0 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
-              Replays
-            </span>
-            {SCENARIO_PRESETS.map((preset) => {
-              const isActive = activeScenario === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => {
-                    setQuery(preset.label);
-                    setActiveHotspotId(null);
-                    fetchLookup({ scenario: preset.id });
-                  }}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-xs transition ${
-                    isActive
-                      ? 'bg-[#FF5420]/15 font-medium text-orange-200'
-                      : 'text-zinc-400 hover:bg-white/[0.04] hover:text-zinc-100'
+            {/* Tucked Replays Dropdown */}
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setReplaysOpen((o) => !o)}
+                aria-expanded={replaysOpen}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs transition ${
+                  activeScenario
+                    ? 'border-[#FF5420]/35 bg-[#FF5420]/10 text-orange-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-zinc-100'
+                }`}
+              >
+                <History className="h-3 w-3" />
+                <span>
+                  {activeScenario
+                    ? SCENARIO_PRESETS.find((p) => p.id === activeScenario)?.label ||
+                      'Replays'
+                    : 'Replays'}
+                </span>
+                <ChevronDown
+                  className={`h-3 w-3 transition-transform ${
+                    replaysOpen ? 'rotate-180' : ''
                   }`}
-                >
-                  <span>{preset.label}</span>
-                  <span className="font-mono-tech text-[10px] text-zinc-500">
-                    {preset.tag}
-                  </span>
-                </button>
-              );
-            })}
+                />
+              </button>
+
+              {replaysOpen && (
+                <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-white/[0.11] bg-[#0B0D14]/95 p-1.5 shadow-2xl shadow-black/80 backdrop-blur-2xl">
+                  <p className="px-2.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+                    Past Wildfire Replays
+                  </p>
+                  {SCENARIO_PRESETS.map((preset) => {
+                    const isActive = activeScenario === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setQuery(preset.label);
+                          setActiveHotspotId(null);
+                          setReplaysOpen(false);
+                          fetchLookup({ scenario: preset.id });
+                        }}
+                        className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs transition ${
+                          isActive
+                            ? 'bg-[#FF5420]/15 text-orange-100'
+                            : 'text-zinc-300 hover:bg-white/[0.05] hover:text-white'
+                        }`}
+                      >
+                        <div>
+                          <p className="font-medium">{preset.label}</p>
+                          <p className="text-[11px] text-zinc-500">{preset.region}</p>
+                        </div>
+                        <span className="font-mono-tech text-[10px] text-zinc-500">
+                          {preset.tag}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
@@ -415,105 +449,94 @@ export function App() {
           </div>
 
           <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-[calc(100vh-146px)] lg:min-h-[580px]">
-            {/* Pinned Threat Header */}
+            {/* Pinned Threat Header + Clean Underline Tabs */}
             {data ? (
-              <div className="border-b border-white/[0.08] p-5">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <h1 className="font-display text-2xl font-bold leading-tight text-white">
-                      {data.city.name}
-                      {data.city.state ? `, ${data.city.state}` : ''}
-                    </h1>
-                    <div className="mt-1.5 flex items-center gap-2">
-                      <span
-                        className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-tech text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
-                      >
-                        {data.threat.label}
-                      </span>
-                      <span className="font-mono-tech text-xs text-zinc-400">
-                        {data.threat.score}/100
-                      </span>
+              <div className="border-b border-white/[0.07]">
+                <div className="px-5 pt-5 pb-4">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <h1 className="font-display text-2xl font-bold leading-tight text-white">
+                        {data.city.name}
+                        {data.city.state ? `, ${data.city.state}` : ''}
+                      </h1>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <span
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-tech text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
+                        >
+                          {data.threat.label}
+                        </span>
+                        <span className="font-mono-tech text-xs text-zinc-400">
+                          {data.threat.score}/100
+                        </span>
+                      </div>
                     </div>
+
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 font-mono-tech text-[10px] uppercase tracking-wider ${
+                        data.mode === 'live'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                          : 'border-white/[0.09] bg-white/[0.04] text-zinc-300'
+                      }`}
+                    >
+                      {data.mode === 'live'
+                        ? data.fireSource
+                          ? `Live · ${data.fireSource}`
+                          : 'Live'
+                        : data.scenarioLabel || 'Replay'}
+                    </span>
                   </div>
 
-                  <span
-                    className={`shrink-0 whitespace-nowrap rounded-md border px-2 py-1 font-mono-tech text-[10px] uppercase tracking-wider ${
-                      data.mode === 'live'
-                        ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                        : 'border-orange-500/30 bg-orange-500/10 text-orange-200'
-                    }`}
+                  {/* Segmented 10-block Tactical Threat Meter */}
+                  <div
+                    className="mt-3.5 grid grid-cols-10 gap-1"
+                    aria-label={`Threat score ${data.threat.score} out of 100`}
                   >
-                    {data.mode === 'live'
-                      ? data.fireSource
-                        ? `Live · ${data.fireSource}`
-                        : 'Live'
-                      : data.scenarioLabel || 'Scenario'}
-                  </span>
+                    {Array.from({ length: 10 }, (_, idx) => {
+                      const filled = data.threat.score >= (idx + 1) * 10 - 5;
+                      return (
+                        <div
+                          key={idx}
+                          className={`h-1.5 rounded-full transition-all duration-300 ${
+                            filled ? THREAT_BAR[data.threat.level] : 'bg-white/[0.07]'
+                          }`}
+                        />
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {/* Segmented 10-block Tactical Threat Meter */}
-                <div
-                  className="mt-3.5 grid grid-cols-10 gap-1"
-                  aria-label={`Threat score ${data.threat.score} out of 100`}
-                >
-                  {Array.from({ length: 10 }, (_, idx) => {
-                    const filled = data.threat.score >= (idx + 1) * 10 - 5;
-                    return (
-                      <div
-                        key={idx}
-                        className={`h-1.5 rounded-full transition-all duration-300 ${
-                          filled ? THREAT_BAR[data.threat.level] : 'bg-white/[0.08]'
-                        }`}
-                      />
-                    );
-                  })}
-                </div>
-
-                {/* 3-Tab Unified Command Drawer Switcher */}
+                {/* Modern Linear/Vercel-Style Underline Tabs */}
                 <div
                   role="tablist"
                   aria-label="Incident panel views"
-                  className="mt-4 grid grid-cols-3 gap-1 rounded-lg bg-[#07080C] p-1"
+                  className="grid grid-cols-3 border-t border-white/[0.06] px-2"
                 >
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'act'}
-                    onClick={() => setActiveTab('act')}
-                    className={`rounded-md py-1.5 text-xs font-semibold transition ${
-                      activeTab === 'act'
-                        ? 'bg-[#1A1D26] text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    Act Now
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'infra'}
-                    onClick={() => setActiveTab('infra')}
-                    className={`rounded-md py-1.5 text-xs font-semibold transition ${
-                      activeTab === 'infra'
-                        ? 'bg-[#1A1D26] text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    Towers &amp; Care
-                  </button>
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === 'env'}
-                    onClick={() => setActiveTab('env')}
-                    className={`rounded-md py-1.5 text-xs font-semibold transition ${
-                      activeTab === 'env'
-                        ? 'bg-[#1A1D26] text-white'
-                        : 'text-zinc-400 hover:text-zinc-200'
-                    }`}
-                  >
-                    Smoke &amp; Air
-                  </button>
+                  {[
+                    { id: 'act' as const, label: 'Act Now' },
+                    { id: 'infra' as const, label: 'Towers & Care' },
+                    { id: 'env' as const, label: 'Smoke & Air' },
+                  ].map((tab) => {
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setActiveTab(tab.id)}
+                        className={`relative py-2.5 text-xs font-semibold transition ${
+                          active
+                            ? 'text-white'
+                            : 'text-zinc-500 hover:text-zinc-200'
+                        }`}
+                      >
+                        {tab.label}
+                        {active && (
+                          <span className="absolute inset-x-3 bottom-0 h-[2px] rounded-full bg-[#FF5420]" />
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             ) : (
