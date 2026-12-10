@@ -1,66 +1,49 @@
 # Embergency
-HackDavis 2025 Project :)
+
+Wildfire proximity & communications corridor threat intelligence — originally built at **HackDavis 2025** for the California GovOps challenge, redesigned for production deployment on Vercel.
+
+## What It Does
+
+Given any city (or one of the built-in historical/simulated California & Hawaii wildfire scenarios), Embergency:
+1. **Geocodes the city & pulls fire-weather telemetry** (temperature, wind speed/direction, humidity) via OpenWeatherMap over HTTPS.
+2. **Locates the nearest active wildfire** within 150 miles via Xweather, computing distance, burn area, containment, and an overall Threat Index (0–100).
+3. **Maps the affected communications corridor** via Unwired Labs reverse geocoding and plots the city, fire perimeter, distance vector, and estimated relay exposure zones on an interactive dark Leaflet tactical map.
+
+All API calls are proxied through a Vercel Serverless Function (`/api/lookup`) so API keys are never exposed in the frontend bundle. If live API keys are absent or a free trial expires, the app gracefully falls back to built-in historical scenarios (e.g., the 2018 Camp Fire).
+
+---
+
+## Deploying to Vercel
+
+This repo includes a root [`vercel.json`](vercel.json) configured for zero-friction deployment:
+- **Build Command**: `cd project && npm run build`
+- **Output Directory**: `project/dist`
+- **Serverless Function**: `api/lookup.js` → `/api/lookup`
+
+Add the following environment variables in your Vercel project settings for live telemetry (optional — historical/simulated scenarios work out of the box without keys):
+
+| Variable | Service | Sign-up |
+|---|---|---|
+| `OWM_API_KEY` | OpenWeatherMap (geocoding + weather) | https://home.openweathermap.org/users/sign_up |
+| `XWEATHER_CLIENT_ID` | Xweather (closest active wildfire) | https://signup.xweather.com/developer |
+| `XWEATHER_CLIENT_SECRET` | Xweather (closest active wildfire) | https://signup.xweather.com/developer |
+| `UNWIREDLABS_TOKEN` | Unwired Labs (corridor reverse geocoding) | https://my.unwiredlabs.com/trial |
+
+---
 
 ## Running Locally
 
-### 1. Get free API keys
-
-| Service | What it's used for | Sign-up link |
-|---|---|---|
-| **OpenWeatherMap** | City → lat/lon geocoding | https://home.openweathermap.org/users/sign_up |
-| **Xweather** | Nearest active wildfire data | https://signup.xweather.com/developer |
-| **Unwired Labs** | Cell tower reverse geocoding | https://my.unwiredlabs.com/trial |
-
-All three have free tiers that are sufficient to run this project.
-
-### 2. Configure your keys
-
-Copy the example env file and fill in your keys:
-
 ```bash
-cp .env.example .env
-```
-
-Then open `.env` and replace the placeholders with your actual keys:
-
-```
-VITE_OWM_API_KEY=your_openweathermap_api_key
-VITE_XWEATHER_CLIENT_ID=your_xweather_client_id
-VITE_XWEATHER_CLIENT_SECRET=your_xweather_client_secret
-VITE_UNWIREDLABS_TOKEN=your_unwiredlabs_token
-```
-
-### 3. Install and run
-
-```bash
+cd project
+cp .env.example .env   # optional: add your API keys
 npm install
 npm run dev
 ```
 
-The app will be available at `http://localhost:5173`.
-
-> **Note:** Never commit your `.env` file — it's listed in `.gitignore` to keep your keys private.
+Vite automatically mounts `api/lookup.js` at `http://localhost:5173/api/lookup` during local development.
 
 ---
 
-Inspiration:
-After hearing about the California GovOps challenge, our minds instantly went to addressing the invisible threat of compromised communications during wildfires. For example, during California’s Camp Fire of 2018, 17 cell towers were downed, greatly interfering with the ability for citizens to stay updated during the dangerous situation. This remains an issue to this day, as in 2021, “56% of the 4,272 emergency alert calls in the first hours of the Paradise fire failed,” leading to the death of 85 Californian citizens. To address this, we wanted to make an application that could make it easy for those to know whether or not their communications lines are in danger of being compromised by a raging fire.
+## Inspiration (HackDavis 2025)
 
-What it does:
-Given a user's input city, our application can be used to locate nearby fires and return communications towers that are in danger of being compromised, allowing users to better prepare for fire response. This can be applied to firefighters who need to quickly determine where they should go next, along with citizens who want to stay updated on their surroundings.
-
-How we built it:
-The first course of action was planning out what web APIs we were going to use to access data, and it was instantly apparent that we were going to need a way for users to input their desired city, see if there was a fire nearby, and if so, which communications tower had a chance of being damaged by said fire. Taking in the user’s input city, we would use a real-time database to locate any nearby fires, and then extract the latitude and longitude of the fire. From there, we would use those coordinates to locate the cell tower that was closest to the fire and return said cell tower’s location. If the user recognized the cell tower’s location/their proximity to it, they could better prepare and be wary about any potential communications outages. Working through the project, we implemented each API one by one, parsing through each API’s returned JSON data and extracting the relevant information we needed to display or use to fetch more information from another API. Then, after getting the fundamental functionalities completed, we spent the rest of the time on styling and making sure that it was easy for users to interact with.
-
-Challenges we ran into:
-Regarding the challenges we faced, since we were totally new to hacking, we spent a lot of time setting up the project one way and then scrapping it, realizing that there was a more efficient way to progress. However, after we were able to settle on a stable project structure, we had a lot of fun working on it. This is also the first time we worked with APIs, so there was a lot of documentation that we had to learn about and research, which was unexpected.
-
-Accomplishments that we're proud of:
-Honestly, we are proud of the entire project, as this was the first time we ever did anything like this. We had no idea how to really approach something like this, and a lot of things were learned along the way. Overall, we've become better developers than before starting this project
-
-What we learned:
-A lot of us used Git and GitHub for the first time, which is an invaluable skill for both industry and personal use. We also learned a lot about using APIs in web and app development, and as a whole, learned a lot more about hands-on development than we ever had before.
-
-What's next for Embergency:
-In the future, we want to implement Google Maps integration, along with other features that make it easier for the users to visualize their query's results. We also want to make sure that users can understand the severity of the fire's threat, which can be implemented through the integration of more real-time data APIs.
-
+During California's 2018 Camp Fire, **17 cell towers were downed** and **56% of the 4,272 initial emergency alert calls failed**, contributing to the loss of 85 lives. Embergency was built to give first responders and residents fast visibility into when active wildfires threaten local communications infrastructure.

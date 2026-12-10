@@ -1,0 +1,278 @@
+import { useEffect, useRef, useState } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { Crosshair, Radio, Layers } from 'lucide-react';
+import type { LookupResult } from '../types/telemetry';
+
+interface TacticalMapProps {
+  data: LookupResult | null;
+  loading: boolean;
+}
+
+const MILES_TO_METERS = 1609.34;
+
+export function TacticalMap({ data, loading }: TacticalMapProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerGroupRef = useRef<L.LayerGroup | null>(null);
+  const [showComms, setShowComms] = useState(true);
+
+  // Initialize Leaflet map once
+  useEffect(() => {
+    if (!containerRef.current || mapRef.current) return;
+
+    const map = L.map(containerRef.current, {
+      center: [39.7596, -121.6219],
+      zoom: 10,
+      zoomControl: false,
+      attributionControl: true,
+    });
+
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    const group = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerGroupRef.current = group;
+
+    return () => {
+      map.remove();
+      mapRef.current = null;
+      layerGroupRef.current = null;
+    };
+  }, []);
+
+  const fitView = () => {
+    const map = mapRef.current;
+    if (!map || !data) return;
+
+    if (data.fire) {
+      const bounds = L.latLngBounds(
+        [data.city.lat, data.city.lon],
+        [data.fire.lat, data.fire.lon]
+      );
+      map.fitBounds(bounds.pad(0.45), { maxZoom: 12, animate: true, duration: 0.7 });
+    } else {
+      map.setView([data.city.lat, data.city.lon], 10, { animate: true });
+    }
+  };
+
+  // Render markers, rings, vectors, and comms sectors
+  useEffect(() => {
+    const map = mapRef.current;
+    const group = layerGroupRef.current;
+    if (!map || !group || !data) return;
+
+    group.clearLayers();
+
+    // City beacon marker
+    const cityIcon = L.divIcon({
+      className: '',
+      iconSize: [20, 20],
+      iconAnchor: [10, 10],
+      html: `
+        <div style="position:relative;width:20px;height:20px;display:flex;align-items:center;justify-content:center;">
+          <div style="width:12px;height:12px;border-radius:9999px;background:#38BDF8;border:2px solid #090A0D;box-shadow:0 0 14px rgba(56,189,248,0.9);"></div>
+        </div>
+      `,
+    });
+
+    L.marker([data.city.lat, data.city.lon], { icon: cityIcon })
+      .bindPopup(
+        `<div style="font-size:12px;line-height:1.4;">
+          <div style="font-weight:600;color:#38BDF8;">Target City</div>
+          <div>${data.city.name}${data.city.state ? `, ${data.city.state}` : ''}</div>
+          <div style="color:#a1a1aa;font-family:monospace;font-size:11px;margin-top:2px;">${data.city.lat.toFixed(4)}, ${data.city.lon.toFixed(4)}</div>
+        </div>`
+      )
+      .addTo(group);
+
+    if (data.fire) {
+      const fireColor =
+        data.threat.level === 'critical'
+          ? '#EF4444'
+          : data.threat.level === 'high'
+            ? '#FF5420'
+            : '#F59E0B';
+
+      // Heat perimeter zone
+      const heatRadiusMeters = Math.max(
+        1800,
+        Math.min(14000, (data.fire.acres ? Math.sqrt(data.fire.acres) * 45 : 3500))
+      );
+
+      L.circle([data.fire.lat, data.fire.lon], {
+        radius: heatRadiusMeters,
+        color: fireColor,
+        weight: 1.5,
+        fillColor: fireColor,
+        fillOpacity: 0.18,
+      }).addTo(group);
+
+      // Comms exposure radius & relay sector markers
+      if (showComms && data.comms.riskRadiusMiles > 0) {
+        L.circle([data.fire.lat, data.fire.lon], {
+          radius: data.comms.riskRadiusMiles * MILES_TO_METERS,
+          color: '#FB923C',
+          weight: 1.25,
+          dashArray: '6 6',
+          fillColor: '#FB923C',
+          fillOpacity: 0.05,
+        }).addTo(group);
+
+        data.comms.sectors.forEach((sector) => {
+          const dotColor =
+            sector.status === 'At Risk'
+              ? '#EF4444'
+              : sector.status === 'Degraded'
+                ? '#F59E0B'
+                : '#10B981';
+
+          const towerIcon = L.divIcon({
+            className: '',
+            iconSize: [22, 22],
+            iconAnchor: [11, 11],
+            html: `
+              <div style="width:22px;height:22px;border-radius:6px;background:rgba(17,19,24,0.92);border:1.5px solid ${dotColor};display:flex;align-items:center;justify-content:center;box-shadow:0 0 12px ${dotColor}55;">
+                <div style="width:6px;height:6px;border-radius:9999px;background:${dotColor};"></div>
+              </div>
+            `,
+          });
+
+          L.marker([sector.lat, sector.lon], { icon: towerIcon })
+            .bindPopup(
+              `<div style="font-size:12px;line-height:1.4;">
+                <div style="font-weight:600;color:${dotColor};">${sector.status} · Estimated Sector</div>
+                <div>${sector.name}</div>
+                <div style="color:#a1a1aa;font-size:11px;margin-top:2px;">Coverage radius ~${sector.coverageRadiusMiles} mi</div>
+              </div>`
+            )
+            .addTo(group);
+        });
+      }
+
+      // Dashed vector line between city and fire
+      L.polyline(
+        [
+          [data.city.lat, data.city.lon],
+          [data.fire.lat, data.fire.lon],
+        ],
+        {
+          color: 'rgba(255, 122, 61, 0.7)',
+          weight: 2,
+          dashArray: '5 7',
+        }
+      ).addTo(group);
+
+      // Pulsing fire epicenter marker
+      const fireIcon = L.divIcon({
+        className: '',
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+        html: `
+          <div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;">
+            <div class="ember-pulse-ring" style="position:absolute;inset:0;border-radius:9999px;background:${fireColor};"></div>
+            <div style="position:relative;width:14px;height:14px;border-radius:9999px;background:${fireColor};border:2px solid #FFF7ED;box-shadow:0 0 16px ${fireColor};"></div>
+          </div>
+        `,
+      });
+
+      L.marker([data.fire.lat, data.fire.lon], { icon: fireIcon })
+        .bindPopup(
+          `<div style="font-size:12px;line-height:1.45;">
+            <div style="font-weight:600;color:#FF7A3D;">Active Wildfire</div>
+            <div style="font-weight:500;">${data.fire.name}</div>
+            <div style="color:#a1a1aa;margin-top:2px;">${data.fire.distanceMiles} mi from ${data.city.name}</div>
+            ${
+              data.fire.acres
+                ? `<div style="color:#d4d4d8;font-family:monospace;font-size:11px;">${data.fire.acres.toLocaleString()} acres</div>`
+                : ''
+            }
+          </div>`
+        )
+        .addTo(group);
+    }
+
+    fitView();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, showComms]);
+
+  return (
+    <div className="relative flex h-[440px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#111318] shadow-2xl shadow-black/40 lg:h-[600px]">
+      {/* Map top overlay bar */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[600] flex items-center justify-between gap-3 p-3.5">
+        <div className="pointer-events-auto flex items-center gap-2 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-3 py-1.5 text-xs backdrop-blur-md">
+          <Layers className="h-3.5 w-3.5 text-[#FF5420]" />
+          <span className="font-mono-tech text-[11px] uppercase tracking-wider text-zinc-200">
+            Tactical Corridor Map
+          </span>
+          {data?.fire && (
+            <span className="ml-1 rounded bg-[#FF5420]/15 px-1.5 py-0.5 font-mono-tech text-[10px] text-[#FF7A3D]">
+              {data.fire.distanceMiles} mi vector
+            </span>
+          )}
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowComms((v) => !v)}
+            className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+              showComms
+                ? 'border-[#FF5420]/40 bg-[#FF5420]/15 text-orange-200 hover:bg-[#FF5420]/25'
+                : 'border-white/10 bg-[#0B0C0F]/85 text-zinc-400 hover:text-zinc-200'
+            }`}
+          >
+            <Radio className="h-3.5 w-3.5" />
+            <span>Comms Overlay</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={fitView}
+            title="Recenter map"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-2.5 py-1.5 text-xs text-zinc-300 backdrop-blur-md transition hover:border-white/25 hover:text-white"
+          >
+            <Crosshair className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Recenter</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Leaflet mount */}
+      <div ref={containerRef} className="relative z-0 h-full w-full flex-1 isolate" />
+
+      {/* Loading overlay */}
+      {loading && (
+        <div className="absolute inset-0 z-[700] flex items-center justify-center bg-[#090A0D]/65 backdrop-blur-sm">
+          <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#111318] px-4 py-3 text-sm text-zinc-200 shadow-xl">
+            <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#FF5420]" />
+            <span className="font-mono-tech text-xs uppercase tracking-wider">
+              Acquiring satellite &amp; corridor telemetry...
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Map legend */}
+      <div className="pointer-events-none absolute bottom-3 left-3 z-[600] flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-[#0B0C0F]/85 px-3 py-1.5 text-[11px] text-zinc-300 backdrop-blur-md">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-sky-400" />
+          City
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full bg-[#FF5420]" />
+          Wildfire
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-sm border border-amber-400 bg-amber-400/20" />
+          Relay Sector
+        </span>
+      </div>
+    </div>
+  );
+}
