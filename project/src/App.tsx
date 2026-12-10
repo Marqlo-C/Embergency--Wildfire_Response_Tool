@@ -6,8 +6,6 @@ import {
   LocateFixed,
   Volume2,
   ShieldAlert,
-  ShieldCheck,
-  AlertTriangle,
   Compass,
   Wind,
 } from 'lucide-react';
@@ -179,13 +177,6 @@ export function App() {
       { enableHighAccuracy: true, timeout: 8000 }
     );
   };
-
-  const ThreatIcon =
-    !data || data.threat.level === 'clear'
-      ? ShieldCheck
-      : data.threat.level === 'critical'
-        ? ShieldAlert
-        : AlertTriangle;
 
   const isEmergency =
     data && (data.threat.level === 'critical' || data.threat.level === 'high');
@@ -463,23 +454,20 @@ export function App() {
             {data ? (
               <div className="border-b border-white/[0.08] p-5">
                 <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <ThreatIcon className="h-5 w-5 text-zinc-100" />
-                    <div>
-                      <h1 className="font-display text-2xl font-bold leading-tight text-white">
-                        {data.city.name}
-                        {data.city.state ? `, ${data.city.state}` : ''}
-                      </h1>
-                      <div className="mt-1 flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-tech text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
-                        >
-                          {data.threat.label}
-                        </span>
-                        <span className="font-mono-tech text-xs text-zinc-400">
-                          {data.threat.score}/100
-                        </span>
-                      </div>
+                  <div>
+                    <h1 className="font-display text-2xl font-bold leading-tight text-white">
+                      {data.city.name}
+                      {data.city.state ? `, ${data.city.state}` : ''}
+                    </h1>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-tech text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
+                      >
+                        {data.threat.label}
+                      </span>
+                      <span className="font-mono-tech text-xs text-zinc-400">
+                        {data.threat.score}/100
+                      </span>
                     </div>
                   </div>
 

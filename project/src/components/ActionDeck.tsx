@@ -7,7 +7,6 @@ import {
   CheckSquare,
   Square,
   WifiOff,
-  Clock,
   Navigation,
   Siren,
   Share2,
@@ -135,20 +134,9 @@ export function ActionDeck({
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <Clock
-                className={`h-4 w-4 ${
-                  commsWindow.status === 'imminent'
-                    ? 'text-red-400'
-                    : commsWindow.status === 'degrading'
-                      ? 'text-amber-400'
-                      : 'text-emerald-400'
-                }`}
-              />
-              <h3 className="font-display text-[15px] font-semibold text-white">
-                {commsWindow.label}
-              </h3>
-            </div>
+            <h3 className="font-display text-[15px] font-semibold text-white">
+              {commsWindow.label}
+            </h3>
             <p className="mt-1 text-[13px] leading-relaxed text-zinc-300">
               {commsWindow.detail}
             </p>

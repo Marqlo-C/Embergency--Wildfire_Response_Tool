@@ -1,11 +1,8 @@
 import { useState } from 'react';
 import {
   Radio,
-  MapPin,
   ExternalLink,
-  Wind,
   PhoneCall,
-  Smartphone,
   ShieldAlert,
   Navigation,
   Building2,
@@ -168,41 +165,42 @@ export function TowerExplorer({
                     key={tower.id}
                     type="button"
                     onClick={() => onSelectPoint(tower.id)}
-                    className={`flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left transition ${
+                    className={`flex w-full items-start justify-between gap-4 px-5 py-3.5 text-left transition ${
                       isSelected ? 'bg-[#FF5420]/10' : 'hover:bg-white/[0.03]'
                     }`}
                   >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`h-2 w-2 shrink-0 rounded-full ${
-                            tower.status === 'At Risk'
-                              ? 'bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.75)]'
-                              : tower.status === 'Degraded'
-                                ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
-                                : 'bg-emerald-400'
-                          }`}
-                        />
-                        <p className="truncate text-[13.5px] font-medium text-zinc-100">
-                          {formatCarrierName(tower.name)}
-                        </p>
-                        {tower.callsign && (
-                          <span className="shrink-0 font-mono-tech text-[10px] text-zinc-500">
-                            {tower.callsign}
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <span
+                        className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
+                          tower.status === 'At Risk'
+                            ? 'bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.75)]'
+                            : tower.status === 'Degraded'
+                              ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+                              : 'bg-emerald-400'
+                        }`}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="truncate text-[13.5px] font-medium text-zinc-100">
+                            {formatCarrierName(tower.name)}
+                          </p>
+                          {tower.callsign && (
+                            <span className="shrink-0 font-mono-tech text-[10px] text-zinc-500">
+                              {tower.callsign}
+                            </span>
+                          )}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-400">
+                          <span className="truncate">
+                            {formatAddress(tower.address) ||
+                              `${tower.lat.toFixed(4)}, ${tower.lon.toFixed(4)}`}
                           </span>
-                        )}
-                      </div>
-                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-4 text-xs text-zinc-400">
-                        <span className="inline-flex items-center gap-1 truncate">
-                          <MapPin className="h-3 w-3 shrink-0 text-zinc-500" />
-                          {formatAddress(tower.address) ||
-                            `${tower.lat.toFixed(4)}, ${tower.lon.toFixed(4)}`}
-                        </span>
-                        {tower.heightMeters && (
-                          <span className="font-mono-tech text-[11px] text-zinc-500">
-                            {tower.heightMeters}m
-                          </span>
-                        )}
+                          {tower.heightMeters && (
+                            <span className="font-mono-tech text-[11px] text-zinc-500">
+                              {tower.heightMeters}m
+                            </span>
+                          )}
+                        </div>
                       </div>
                     </div>
 
@@ -315,12 +313,9 @@ export function TowerExplorer({
           <div id="smoke-air-quality" className="scroll-mt-28 p-5">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <Wind className="h-4 w-4 shrink-0 text-sky-400" />
-                  <h2 className="whitespace-nowrap font-display text-[17px] font-semibold text-white">
-                    Smoke &amp; Air Quality
-                  </h2>
-                </div>
+                <h2 className="whitespace-nowrap font-display text-[17px] font-semibold text-white">
+                  Smoke &amp; Air Quality
+                </h2>
                 <div className="mt-2 flex items-baseline gap-2.5">
                   <span className="font-display text-3xl font-bold leading-none tabular-nums text-white">
                     {airQuality.epaAqi}
@@ -379,12 +374,9 @@ export function TowerExplorer({
         )}
 
         <div className="p-5">
-          <div className="flex items-center gap-2">
-            <Smartphone className="h-4 w-4 text-[#FF5420]" />
-            <h3 className="font-display text-[15px] font-semibold text-white">
-              If Your Cell Service Drops
-            </h3>
-          </div>
+          <h3 className="font-display text-[15px] font-semibold text-white">
+            If Your Cell Service Drops
+          </h3>
           <ul className="mt-3 space-y-2 text-xs leading-relaxed text-zinc-400">
             <li>
               <strong className="font-medium text-zinc-200">Text, don&apos;t call:</strong>{' '}

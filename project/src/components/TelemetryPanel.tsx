@@ -1,10 +1,7 @@
 import {
-  Flame,
-  Radio,
   Wind,
   Droplets,
   Thermometer,
-  MapPin,
   Info,
 } from 'lucide-react';
 import type { LookupResult } from '../types/telemetry';
@@ -26,10 +23,9 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
       {/* 1. Wildfire Proximity */}
       <div className="p-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-            <Flame className="h-4 w-4 text-[#FF5420]" />
-            <span>Wildfire Proximity</span>
-          </div>
+          <span className="text-xs font-semibold text-zinc-200">
+            Wildfire Proximity
+          </span>
           {data.fire && (
             <span className="font-mono-tech text-xs font-medium text-[#FF7A3D]">
               {data.fire.distanceMiles} mi away
@@ -75,10 +71,9 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
       {/* 2. Communications Corridor Exposure */}
       <div className="p-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
-            <Radio className="h-4 w-4 text-amber-400" />
-            <span>Comms Corridor Exposure</span>
-          </div>
+          <span className="text-xs font-semibold text-zinc-200">
+            Comms Corridor Exposure
+          </span>
           {data.comms.riskRadiusMiles > 0 && (
             <span className="font-mono-tech text-xs text-amber-300">
               {data.comms.riskRadiusMiles} mi zone
@@ -86,12 +81,9 @@ export function TelemetryPanel({ data }: TelemetryPanelProps) {
           )}
         </div>
 
-        <div className="mt-3 flex items-start gap-2">
-          <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#FF7A3D]" />
-          <p className="text-xs font-medium leading-relaxed text-zinc-100">
-            {data.comms.corridorAddress}
-          </p>
-        </div>
+        <p className="mt-2.5 text-xs font-medium leading-relaxed text-zinc-100">
+          {data.comms.corridorAddress}
+        </p>
 
         <p className="mt-2.5 text-xs leading-relaxed text-zinc-400">
           {data.comms.note}
