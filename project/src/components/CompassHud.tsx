@@ -104,7 +104,7 @@ export function CompassHud({
           <div className="flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.75)]" />
             <span className="text-zinc-400">Exit</span>
-            <span className="font-mono-tech font-semibold text-zinc-100">
+            <span className="tabular-nums font-semibold text-zinc-100">
               {evacuationLabel} {evacuationBearingDeg}°
             </span>
           </div>
@@ -113,7 +113,7 @@ export function CompassHud({
           <div className="flex items-center gap-1.5">
             <span className="h-1.5 w-1.5 rounded-full bg-[#FF7A3D]" />
             <span className="text-zinc-400">Wind</span>
-            <span className="font-mono-tech font-medium text-zinc-300">
+            <span className="tabular-nums font-medium text-zinc-300">
               {windMph ?? 0} mph{downwindTowardCity ? ' · Toward town' : ''}
             </span>
           </div>

@@ -6,6 +6,8 @@ export interface CityInfo {
   country: string;
   lat: number;
   lon: number;
+  /** True when the search was a street address rather than a city. */
+  isAddress?: boolean;
 }
 
 export interface WeatherInfo {
@@ -57,6 +59,71 @@ export interface SafeHaven {
   distanceFromFireMiles: number | null;
   awayFromFire: boolean;
   source: string;
+  /** Has an emergency department (Medicare data); null when unknown. */
+  er?: boolean | null;
+  /** Confirmed operating on Medicare's current hospital list. */
+  verified?: boolean;
+}
+
+export interface EvacShelter {
+  id: string;
+  name: string;
+  address: string;
+  operator: string | null;
+  capacity: number | null;
+  population: number | null;
+  petsAllowed: boolean | null;
+  wheelchairAccessible: boolean | null;
+  lat: number;
+  lon: number;
+  distanceMiles: number;
+}
+
+export interface SatelliteHotspot {
+  lat: number;
+  lon: number;
+  hoursOld: number;
+  frp: number;
+}
+
+export interface AnimalRefuge {
+  id: string;
+  name: string;
+  kind: 'Animal shelter' | 'Fairgrounds';
+  lat: number;
+  lon: number;
+  distanceMiles: number;
+}
+
+export interface FuelStop {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  offRouteMiles: number;
+  routeProgress: number;
+}
+
+export interface RoadClosure {
+  id: string;
+  route: string;
+  description: string;
+  type: string;
+  facility: string;
+  full: boolean;
+  lat: number;
+  lon: number;
+  distanceMiles: number;
+}
+
+export interface AirSensor {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  pm25: number;
+  aqi: number;
+  distanceMiles: number;
 }
 
 export interface ThreatAssessment {
@@ -78,6 +145,15 @@ export interface GuidanceInfo {
   evacuationBearingDeg: number | null;
   evacuationLabel: string | null;
   evacuationTarget: [number, number] | null;
+  /** Road route to the chosen destination, when routing succeeded. */
+  evacuationRoute?: [number, number][];
+  evacuationDestination?: string;
+  evacuationVia?: string | null;
+  evacuationRouteMiles?: number;
+  evacuationRouteMinutes?: number;
+  evacuationCrossesPlume?: boolean;
+  evacuationAllExitsCompromised?: boolean;
+  evacuationClosureOnRoute?: string | null;
   downwindTowardCity: boolean;
   windPushDeg: number | null;
   windPushLabel: string | null;
@@ -148,6 +224,39 @@ export interface LookupResult {
   threat: ThreatAssessment;
   guidance: GuidanceInfo;
   comms: CommsInfo;
+  shelters?: EvacShelter[];
+  hotspots?: SatelliteHotspot[];
+  animalRefuges?: AnimalRefuge[];
+  fuelStops?: FuelStop[];
+  roadClosures?: RoadClosure[];
+  localAir?: AirSensor[];
+  fireWeather?: FireWeather | null;
+  alertSignup?: { county: string; label: string; url: string; official: boolean } | null;
+  fireTrend?: FireTrend | null;
+}
+
+export interface FireTrend {
+  freshDetections: number;
+  olderDetections: number;
+  activity: 'increasing' | 'steady' | 'decreasing' | null;
+  shift: { miles: number; direction: string; towardYou: boolean } | null;
+  daysBurning: number | null;
+  avgAcresPerDay: number | null;
+}
+
+export interface FireWeatherHour {
+  t: string;
+  gustMph: number | null;
+  windMph: number | null;
+  rh: number | null;
+  redFlag: boolean;
+}
+
+export interface FireWeather {
+  hours: FireWeatherHour[];
+  worst: FireWeatherHour | null;
+  redFlagHours: number;
+  source: string;
 }
 
 export interface ScenarioPreset {

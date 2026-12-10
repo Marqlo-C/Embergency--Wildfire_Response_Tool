@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import {
   Search,
+  MapPin,
   AlertCircle,
   Loader2,
   LocateFixed,
@@ -26,6 +27,10 @@ import {
   type ThreatLevel,
 } from './types/telemetry';
 import { emergencyAlarm } from './utils/alarmAudio';
+import { evaluateAutoTriggers, type AlarmTrigger } from './utils/alarmTriggers';
+import { BackgroundAlerts } from './components/BackgroundAlerts';
+import { useT, setLang, getLargeText, applyLargeText } from './utils/i18n';
+import { suggestPlaces, resolvePlace, type PlaceSuggestion } from './utils/placeSearch';
 import {
   cacheCorridorBrief,
   loadCachedCorridorBrief,
@@ -48,6 +53,42 @@ const THREAT_BAR: Record<ThreatLevel, string> = {
 export function App() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
+  const { t, lang } = useT();
+  const [largeText, setLargeText] = useState(getLargeText);
+  useEffect(() => {
+    applyLargeText(largeText);
+  }, [largeText]);
+  // Re-fetch in the new language so the server's sentences switch too.
+  const langRef = useRef(lang);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+    if (langRef.current !== lang && data) void fetchLookup(lastQueryParamsRef.current, { silent: true });
+    langRef.current = lang;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [activeSuggestion, setActiveSuggestion] = useState(-1);
+  // Only fetch suggestions while the user is typing, not when we set the text.
+  const typedRef = useRef(false);
+
+  useEffect(() => {
+    if (!typedRef.current) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      suggestPlaces(query, controller.signal)
+        .then((list) => {
+          setSuggestions(list);
+          setActiveSuggestion(-1);
+          setSuggestOpen(list.length > 0);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
   const [data, setData] = useState<LookupResult | null>(null);
   const [activeScenario, setActiveScenario] = useState<string | null>('paradise');
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
@@ -59,6 +100,24 @@ export function App() {
   const [alarmActive, setAlarmActive] = useState(false);
   const [autoWatch, setAutoWatch] = useState(false);
   const [watchOpen, setWatchOpen] = useState(false);
+
+  // Close the Auto-Watch popover on outside click or Escape.
+  useEffect(() => {
+    if (!watchOpen) return;
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Element | null;
+      if (!target?.closest('[data-watch-popover]')) setWatchOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setWatchOpen(false);
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('touchstart', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('touchstart', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [watchOpen]);
   const [lastCheckTime, setLastCheckTime] = useState<string | null>(null);
   const [triggerReason, setTriggerReason] = useState<string | null>(null);
   const [selectedTowerId, setSelectedTowerId] = useState<string | null>(null);
@@ -71,24 +130,39 @@ export function App() {
     lon?: number;
   }>({ scenario: 'paradise' });
 
-  const evaluateAutoTriggers = (result: LookupResult): string | null => {
-    if (result.mode !== 'live') return null;
-    const nws = (result.alerts || []).filter((a) => !a.isHistorical);
-    if (nws.length > 0) return `Official NWS Alert: ${nws[0].event}`;
-    const atRiskTowers = result.comms.sectors.filter((s) => s.status === 'At Risk').length;
-    if (atRiskTowers > 0) {
-      return `${atRiskTowers} nearby FCC cell ${atRiskTowers === 1 ? 'tower is' : 'towers are'} in the fire zone — send texts now.`;
+  // Highest-rank trigger the user silenced; we only re-sound if things get worse.
+  const silencedRankRef = useRef(0);
+  // Last reason we sent an OS notification for, so a 60s poll doesn't spam.
+  const lastNotifiedRef = useRef<string | null>(null);
+
+  const applyTrigger = (trigger: AlarmTrigger | null, result: LookupResult) => {
+    if (!trigger) {
+      silencedRankRef.current = 0;
+      lastNotifiedRef.current = null;
+      if (emergencyAlarm.isPlaying()) emergencyAlarm.stop();
+      setAlarmActive(false);
+      setTriggerReason(null);
+      return;
     }
-    if (
-      result.fire &&
-      (result.fire.distanceMiles <= 10 || result.threat.level === 'critical')
-    ) {
-      return `${result.fire.name} is ${result.fire.distanceMiles} mi away — prepare to evacuate.`;
+    setTriggerReason(trigger.reason);
+    const shouldSound = trigger.level === 'siren' && trigger.rank > silencedRankRef.current;
+    if (shouldSound && !emergencyAlarm.isPlaying()) fireAutoAlarm(trigger.reason, result);
+    else if (lastNotifiedRef.current !== trigger.reason) notify(trigger.reason, result);
+    if (trigger.level === 'notify' && emergencyAlarm.isPlaying()) {
+      emergencyAlarm.stop();
+      setAlarmActive(false);
     }
-    return null;
+  };
+
+  const notify = (reason: string, result: LookupResult) => {
+    lastNotifiedRef.current = reason;
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification(`Embergency · ${result.city.name}`, { body: reason });
+    }
   };
 
   const fireAutoAlarm = (reason: string, result: LookupResult) => {
+    lastNotifiedRef.current = reason;
     setTriggerReason(reason);
     const started = emergencyAlarm.start();
     setAlarmActive(started);
@@ -109,6 +183,7 @@ export function App() {
       scenario?: string;
       lat?: number;
       lon?: number;
+      label?: string;
     },
     options?: { silent?: boolean }
   ) => {
@@ -124,10 +199,12 @@ export function App() {
         qs = `scenario=${encodeURIComponent(params.scenario)}`;
       } else if (typeof params.lat === 'number' && typeof params.lon === 'number') {
         qs = `lat=${params.lat}&lon=${params.lon}`;
+        if (params.label) qs += `&label=${encodeURIComponent(params.label)}`;
       } else {
         qs = `city=${encodeURIComponent(params.city || '')}`;
       }
 
+      qs += `&lang=${lang}`;
       const res = await fetch(`/api/lookup?${qs}`);
       const json = await res.json();
 
@@ -150,17 +227,7 @@ export function App() {
       cacheCorridorBrief(result);
 
       if (autoWatch) {
-        const reason = evaluateAutoTriggers(result);
-        if (reason) {
-          setTriggerReason(reason);
-          if (!emergencyAlarm.isPlaying()) {
-            fireAutoAlarm(reason, result);
-          }
-        } else if (emergencyAlarm.isPlaying()) {
-          emergencyAlarm.stop();
-          setAlarmActive(false);
-          setTriggerReason(null);
-        }
+        applyTrigger(evaluateAutoTriggers(result), result);
       } else if (emergencyAlarm.isPlaying()) {
         emergencyAlarm.stop();
         setAlarmActive(false);
@@ -209,7 +276,18 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    fetchLookup({ scenario: 'paradise' });
+    // Opened from an alert notification (/?lat=..&lon=..&label=..): show that place.
+    const params = new URLSearchParams(window.location.search);
+    const lat = Number(params.get('lat'));
+    const lon = Number(params.get('lon'));
+    if (params.has('lat') && Number.isFinite(lat) && Number.isFinite(lon)) {
+      const label = params.get('label') || undefined;
+      typedRef.current = false;
+      setQuery(label || 'Alert location');
+      fetchLookup({ lat, lon, label });
+    } else {
+      fetchLookup({ scenario: 'paradise' });
+    }
     fetch('/api/lookup?hotspots=1')
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
@@ -228,6 +306,9 @@ export function App() {
 
   const handleToggleAlarm = () => {
     if (alarmActive) {
+      // Silencing remembers how bad it was; only a worse situation re-sounds.
+      const current = data ? evaluateAutoTriggers(data) : null;
+      silencedRankRef.current = Math.max(silencedRankRef.current, current?.rank ?? 0);
       emergencyAlarm.stop();
       setAlarmActive(false);
       setTriggerReason(null);
@@ -263,15 +344,43 @@ export function App() {
 
     // Check current live corridor immediately upon arming
     if (data && data.mode === 'live') {
-      const reason = evaluateAutoTriggers(data);
-      if (reason) {
-        fireAutoAlarm(reason, data);
-      }
+      silencedRankRef.current = 0;
+      applyTrigger(evaluateAutoTriggers(data), data);
+    }
+  };
+
+  const pickSuggestion = async (s: PlaceSuggestion) => {
+    typedRef.current = false;
+    setQuery(s.text);
+    setSuggestOpen(false);
+    setActiveHotspotId(null);
+    const place = await resolvePlace(s).catch(() => null);
+    if (place) fetchLookup({ lat: place.lat, lon: place.lon, label: place.label });
+    else fetchLookup({ city: s.text });
+  };
+
+  const handleSearchKeyDown = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (!suggestOpen || suggestions.length === 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const step = e.key === 'ArrowDown' ? 1 : -1;
+      setActiveSuggestion((i) => (i + step + suggestions.length) % suggestions.length);
+    } else if (e.key === 'Escape') {
+      setSuggestOpen(false);
+    } else if (e.key === 'Enter' && activeSuggestion >= 0) {
+      e.preventDefault();
+      void pickSuggestion(suggestions[activeSuggestion]);
     }
   };
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    // Enter with suggestions showing picks the top one: it has exact coordinates.
+    if (suggestOpen && suggestions.length > 0) {
+      void pickSuggestion(suggestions[Math.max(0, activeSuggestion)]);
+      return;
+    }
+    setSuggestOpen(false);
     const trimmed = query.trim();
     if (!trimmed) {
       setError('Enter a city name (for example, "Davis, CA" or "Redding, CA").');
@@ -291,7 +400,8 @@ export function App() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false);
-        setQuery('Current GPS Location');
+        typedRef.current = false;
+setQuery('Current GPS Location');
         fetchLookup({ lat: pos.coords.latitude, lon: pos.coords.longitude });
       },
       () => {
@@ -316,7 +426,7 @@ export function App() {
           : 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(16,185,129,0.08),transparent_70%)]';
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#06070A] text-zinc-100">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#06070A] text-zinc-100 lg:flex lg:h-screen lg:min-h-[640px] lg:flex-col">
       <div
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 z-0 transition-all duration-700 ${ambientGlow}`}
@@ -342,14 +452,57 @@ export function App() {
                 ref={searchInputRef}
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder='Search any US city (e.g. "Davis, CA")...'
-                aria-label="City name"
+                onChange={(e) => {
+                  typedRef.current = true;
+                  setQuery(e.target.value);
+                }}
+                onKeyDown={handleSearchKeyDown}
+                onFocus={() => suggestions.length > 0 && setSuggestOpen(true)}
+                onBlur={() => window.setTimeout(() => setSuggestOpen(false), 120)}
+                placeholder={t('Search an address or city')}
+                aria-label="Address or city"
+                role="combobox"
+                aria-expanded={suggestOpen}
+                aria-controls="place-suggestions"
+                aria-autocomplete="list"
+                aria-activedescendant={activeSuggestion >= 0 ? `place-option-${activeSuggestion}` : undefined}
+                autoComplete="off"
                 className="w-full bg-transparent py-1.5 pl-9 pr-10 text-sm text-white placeholder-zinc-500 outline-none"
               />
-              <kbd className="pointer-events-none absolute right-2 hidden rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 font-mono-tech text-[10px] text-zinc-500 sm:inline">
+              <kbd className="pointer-events-none absolute right-2 hidden rounded-full border border-white/[0.08] bg-white/[0.04] px-2 py-0.5 tabular-nums text-[10px] text-zinc-500 sm:inline">
                 ⌘K
               </kbd>
+              {suggestOpen && suggestions.length > 0 && (
+                <ul
+                  id="place-suggestions"
+                  role="listbox"
+                  className="absolute left-0 right-0 top-full z-[1200] mt-2 overflow-hidden rounded-2xl border border-white/[0.1] bg-[#0B0D14]/95 py-1 shadow-2xl shadow-black/70 backdrop-blur-xl"
+                >
+                  {suggestions.map((s, i) => {
+                    const [main, ...rest] = s.text.split(', ');
+                    return (
+                      <li
+                        key={s.magicKey}
+                        id={`place-option-${i}`}
+                        role="option"
+                        aria-selected={i === activeSuggestion}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          void pickSuggestion(s);
+                        }}
+                        onMouseEnter={() => setActiveSuggestion(i)}
+                        className={`flex cursor-pointer items-center gap-2.5 px-3.5 py-2 text-sm ${
+                          i === activeSuggestion ? 'bg-white/[0.07]' : ''
+                        }`}
+                      >
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <span className="truncate text-zinc-100">{main}</span>
+                        <span className="truncate text-xs text-zinc-500">{rest.join(', ')}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             <button
@@ -372,7 +525,7 @@ export function App() {
               disabled={loading}
               className="inline-flex items-center justify-center gap-1.5 rounded-full bg-zinc-100 px-4 py-1.5 text-xs font-semibold text-zinc-950 transition hover:bg-white disabled:opacity-60"
             >
-              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Scan'}
+              {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('Scan')}
             </button>
           </form>
 
@@ -383,7 +536,7 @@ export function App() {
                 type="button"
                 onClick={() => setActiveTab('env')}
                 title={`View Smoke & Air Quality (${data.airQuality.category})`}
-                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 font-mono-tech text-[11px] font-medium backdrop-blur-md transition hover:brightness-110 sm:gap-1.5 sm:px-3 sm:text-xs ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1.5 tabular-nums text-[11px] font-medium backdrop-blur-md transition hover:brightness-110 sm:gap-1.5 sm:px-3 sm:text-xs ${
                   data.airQuality.epaAqi > 150
                     ? 'border-red-500/35 bg-red-500/12 text-red-200'
                     : data.airQuality.epaAqi > 100
@@ -395,6 +548,31 @@ export function App() {
                 AQI {data.airQuality.epaAqi}
               </button>
             )}
+
+            {/* Language and text size */}
+            <div className="flex items-center rounded-full border border-white/[0.09] bg-white/[0.04] p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => setLang(lang === 'en' ? 'es' : 'en')}
+                aria-label={lang === 'en' ? 'Cambiar a español' : 'Switch to English'}
+                title={lang === 'en' ? 'Español' : 'English'}
+                className="rounded-full px-2 py-1 text-zinc-300 transition hover:bg-white/[0.08] hover:text-white"
+              >
+                {lang === 'en' ? 'ES' : 'EN'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setLargeText((v) => !v)}
+                aria-pressed={largeText}
+                title={t('Large text')}
+                aria-label={t('Large text')}
+                className={`rounded-full px-2 py-1 transition ${
+                  largeText ? 'bg-white/[0.12] text-white' : 'text-zinc-300 hover:bg-white/[0.08] hover:text-white'
+                }`}
+              >
+                Aa
+              </button>
+            </div>
 
             {/* Auto-Watch Evacuation Monitor & Alarm Popover */}
             <div className="relative">
@@ -409,13 +587,14 @@ export function App() {
                     <span className="eq-bar-2 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
                     <span className="eq-bar-3 h-full w-[2.5px] origin-bottom rounded-full bg-white" />
                   </span>
-                  <span>Silence</span>
+                  <span>{t('Silence')}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setWatchOpen((o) => !o)}
                   aria-expanded={watchOpen}
+                  data-watch-popover
                   className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold backdrop-blur-md transition ${
                     autoWatch
                       ? 'border-emerald-400/45 bg-emerald-500/15 text-emerald-200 hover:bg-emerald-500/25'
@@ -428,21 +607,22 @@ export function App() {
                     <BellRing className="h-3.5 w-3.5 text-[#FF5420]" />
                   )}
                   <span className="hidden sm:inline">
-                    {autoWatch ? 'Watching' : 'Auto-Watch'}
+                    {autoWatch ? t('Watching') : t('Auto-Watch')}
                   </span>
                 </button>
               )}
 
               {watchOpen && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-white/[0.11] bg-[#0B0D14]/95 p-4 shadow-2xl shadow-black/80 backdrop-blur-2xl">
+                <div data-watch-popover className="absolute right-0 top-full z-50 mt-2 w-72 rounded-2xl border border-white/[0.11] bg-[#0B0D14]/95 p-4 shadow-2xl shadow-black/80 backdrop-blur-2xl">
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className="text-xs font-semibold text-white">
                         Auto-Alarm Watchdog
                       </p>
                       <p className="mt-0.5 text-[11px] leading-relaxed text-zinc-400">
-                        Polls your live city every 60s and triggers the siren + OS alert
-                        before towers fail.
+                        Checks your city every 60s. Sirens only for leave-now danger
+                        (evacuation orders, fire within 3 mi, or within 8 mi and downwind).
+                        Closer fires and Red Flag warnings send a quiet notification.
                       </p>
                     </div>
                   </div>
@@ -476,13 +656,15 @@ export function App() {
                     </p>
                   )}
 
+                  <BackgroundAlerts data={data} />
+
                   {/* Live Trigger Conditions */}
                   <div className="mt-3.5 space-y-1.5 border-t border-white/[0.07] pt-3 text-[11px]">
-                    <p className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+                    <p className="tabular-nums text-[10px] uppercase tracking-wider text-zinc-500">
                       Auto-Triggers On
                     </p>
                     <div className="flex items-center justify-between text-zinc-300">
-                      <span>Official NWS Alert</span>
+                      <span>Evacuation order or fire warning</span>
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           liveNwsAlerts.length > 0 ? 'bg-red-400' : 'bg-zinc-600'
@@ -490,7 +672,7 @@ export function App() {
                       />
                     </div>
                     <div className="flex items-center justify-between text-zinc-300">
-                      <span>FCC Cell Tower in Fire Zone</span>
+                      <span>Cell towers in fire zone (quiet)</span>
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           data?.comms.sectors.some((s) => s.status === 'At Risk')
@@ -500,12 +682,12 @@ export function App() {
                       />
                     </div>
                     <div className="flex items-center justify-between text-zinc-300">
-                      <span>Wildfire &lt; 10 mi / Critical</span>
+                      <span>Fire within 3 mi, or 8 mi downwind</span>
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
                           data?.fire &&
-                          (data.fire.distanceMiles <= 10 ||
-                            data.threat.level === 'critical')
+                          (data.fire.distanceMiles <= 3 ||
+                            (data.fire.distanceMiles <= 8 && data.guidance.downwindTowardCity))
                             ? 'bg-red-400'
                             : 'bg-zinc-600'
                         }`}
@@ -514,7 +696,7 @@ export function App() {
                   </div>
 
                   <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-2.5 text-[11px]">
-                    <span className="font-mono-tech text-zinc-500">
+                    <span className="tabular-nums text-zinc-500">
                       {lastCheckTime ? `Checked ${lastCheckTime}` : 'Standby'}
                     </span>
                     <button
@@ -539,7 +721,7 @@ export function App() {
         <div className="border-t border-white/[0.05] bg-white/[0.015]">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-4 py-1.5 sm:px-6">
             <div className="flex min-w-0 items-center gap-2 overflow-x-auto">
-              <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
+              <span className="inline-flex shrink-0 items-center gap-1.5 tabular-nums text-[10px] uppercase tracking-wider text-emerald-400">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
                 Active Now
               </span>
@@ -557,7 +739,8 @@ export function App() {
                       key={spot.id}
                       type="button"
                       onClick={() => {
-                        setQuery(spot.label);
+                        typedRef.current = false;
+setQuery(spot.label);
                         setActiveHotspotId(spot.id);
                         setReplaysOpen(false);
                         fetchLookup({ city: spot.label });
@@ -571,7 +754,7 @@ export function App() {
                     >
                       <span>{spot.label}</span>
                       {acresLabel && (
-                        <span className="font-mono-tech text-[10px] text-zinc-500">
+                        <span className="tabular-nums text-[10px] text-zinc-500">
                           {acresLabel}
                         </span>
                       )}
@@ -579,7 +762,7 @@ export function App() {
                   );
                 })
               ) : (
-                <span className="shrink-0 font-mono-tech text-[11px] text-zinc-500">
+                <span className="shrink-0 tabular-nums text-[11px] text-zinc-500">
                   Scanning active US wildfires...
                 </span>
               )}
@@ -613,7 +796,7 @@ export function App() {
 
               {replaysOpen && (
                 <div className="absolute right-0 top-full z-50 mt-2 w-60 rounded-xl border border-white/[0.11] bg-[#0B0D14]/95 p-1.5 shadow-2xl shadow-black/80 backdrop-blur-2xl">
-                  <p className="px-2.5 py-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+                  <p className="px-2.5 py-1.5 tabular-nums text-[10px] uppercase tracking-wider text-zinc-500">
                     Past Wildfire Replays
                   </p>
                   {SCENARIO_PRESETS.map((preset) => {
@@ -623,7 +806,8 @@ export function App() {
                         key={preset.id}
                         type="button"
                         onClick={() => {
-                          setQuery(preset.label);
+                          typedRef.current = false;
+setQuery(preset.label);
                           setActiveHotspotId(null);
                           setReplaysOpen(false);
                           fetchLookup({ scenario: preset.id });
@@ -638,7 +822,7 @@ export function App() {
                           <p className="font-medium">{preset.label}</p>
                           <p className="text-[11px] text-zinc-500">{preset.region}</p>
                         </div>
-                        <span className="font-mono-tech text-[10px] text-zinc-500">
+                        <span className="tabular-nums text-[10px] text-zinc-500">
                           {preset.tag}
                         </span>
                       </button>
@@ -651,12 +835,14 @@ export function App() {
         </div>
       </header>
 
-      <main id="top" className="relative z-10 mx-auto max-w-[1600px] px-4 pb-4 pt-3.5 sm:px-6">
+      {/* On desktop the whole app fits one screen: banners take what they need,
+          and the map + side panel share the rest. */}
+      <main id="top" className="relative z-10 mx-auto w-full max-w-[1600px] px-4 pb-3 pt-3.5 sm:px-6 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         {/* Error Alert */}
         {error && (
           <div
             role="alert"
-            className="mb-3 flex items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2 text-xs text-red-200"
+            className="mb-3 flex shrink-0 items-center gap-2 rounded-xl border border-red-500/35 bg-red-500/10 px-4 py-2 text-xs text-red-200"
           >
             <AlertCircle className="h-4 w-4 shrink-0 text-red-400" />
             <span>{error}</span>
@@ -665,10 +851,10 @@ export function App() {
 
         {/* Active Auto-Alarm Trigger Banner (only shown while alarm is actively sounding) */}
         {alarmActive && triggerReason && (
-          <div className="alarm-banner-active mb-3 flex items-center justify-between gap-3 rounded-xl border border-red-500 bg-red-950/75 px-4 py-2.5 text-xs text-red-100">
+          <div className="alarm-banner-active mb-3 flex shrink-0 items-center justify-between gap-3 rounded-xl border border-red-500 bg-red-950/75 px-4 py-2.5 text-xs text-red-100">
             <div className="flex items-center gap-2.5">
               <Siren className="h-4 w-4 shrink-0 text-red-400" />
-              <span className="font-semibold">ALARM TRIGGERED:</span>
+              <span className="font-semibold">{t('ALARM TRIGGERED:')}</span>
               <span>{triggerReason}</span>
             </div>
             <button
@@ -676,25 +862,25 @@ export function App() {
               onClick={handleToggleAlarm}
               className="shrink-0 rounded-full bg-red-600 px-3 py-1 font-semibold text-white transition hover:bg-red-500"
             >
-              Silence
+              {t('Silence')}
             </button>
           </div>
         )}
 
         {/* Official Live NWS Alert Banner (only shown when a real NWS warning is active) */}
         {liveNwsAlerts.length > 0 && (
-          <div className="mb-3 flex items-center gap-2.5 rounded-xl border border-red-500/45 bg-red-950/45 px-4 py-2 text-xs text-red-100">
+          <div className="mb-3 flex shrink-0 items-center gap-2.5 rounded-xl border border-red-500/45 bg-red-950/45 px-4 py-2 text-xs text-red-100">
             <Siren className="h-4 w-4 shrink-0 text-red-400" />
-            <span className="font-mono-tech font-semibold uppercase tracking-wider text-red-200">
+            <span className="min-w-0 truncate font-semibold uppercase tracking-wider text-red-200 sm:shrink-0">
               NWS {liveNwsAlerts[0].event}
             </span>
-            <span className="truncate text-zinc-200">{liveNwsAlerts[0].headline}</span>
+            <span className="hidden truncate text-zinc-200 sm:inline">{liveNwsAlerts[0].headline}</span>
           </div>
         )}
 
         {/* Single-Screen Unified Spatial Workspace: Map (8 cols) + 3-Tab Command Drawer (4 cols) */}
-        <section className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-8">
+        <section className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-12">
+          <div className="lg:col-span-8 lg:min-h-0">
             <TacticalMap
               data={data}
               loading={loading}
@@ -702,7 +888,7 @@ export function App() {
             />
           </div>
 
-          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-[calc(100vh-146px)] lg:min-h-[580px]">
+          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-4 lg:h-full lg:min-h-0">
             {/* Pinned Threat Header + Clean Underline Tabs */}
             {data ? (
               <div className="border-b border-white/[0.07]">
@@ -715,18 +901,18 @@ export function App() {
                       </h1>
                       <div className="mt-1.5 flex items-center gap-2">
                         <span
-                          className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono-tech text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
+                          className={`inline-flex items-center rounded border px-1.5 py-0.5 tabular-nums text-[11px] font-semibold tracking-wider ${THREAT_BADGE[data.threat.level]}`}
                         >
                           {data.threat.label}
                         </span>
-                        <span className="font-mono-tech text-xs text-zinc-400">
+                        <span className="tabular-nums text-xs text-zinc-400">
                           {data.threat.score}/100
                         </span>
                       </div>
                     </div>
 
                     <span
-                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 font-mono-tech text-[10px] uppercase tracking-wider ${
+                      className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 tabular-nums text-[10px] uppercase tracking-wider ${
                         data.mode === 'live'
                           ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                           : 'border-white/[0.09] bg-white/[0.04] text-zinc-300'
@@ -766,9 +952,9 @@ export function App() {
                   className="grid grid-cols-3 border-t border-white/[0.06] px-2"
                 >
                   {[
-                    { id: 'act' as const, label: 'Act Now' },
-                    { id: 'infra' as const, label: 'Towers & Care' },
-                    { id: 'env' as const, label: 'Smoke & Air' },
+                    { id: 'act' as const, label: t('Act Now') },
+                    { id: 'infra' as const, label: t('Towers & Care') },
+                    { id: 'env' as const, label: t('Smoke & Air') },
                   ].map((tab) => {
                     const active = activeTab === tab.id;
                     return (
@@ -825,7 +1011,7 @@ export function App() {
         </section>
 
         {/* Minimal Consumer Footer */}
-        <footer className="mt-5 flex flex-col items-center justify-between gap-2 text-[11px] text-zinc-500 sm:flex-row">
+        <footer className="mt-5 flex shrink-0 flex-col lg:mt-2 items-center justify-between gap-2 text-[11px] text-zinc-500 sm:flex-row">
           <p>
             Embergency · Live wildfire, smoke, power grid &amp; FCC cell-tower readiness.
             Always follow official evacuation orders.

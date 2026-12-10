@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { PhoneCall, Navigation } from 'lucide-react';
+import { towerStatusLabel } from '../utils/towerStatus';
 import type { CityInfo, CommsSector, SafeHaven } from '../types/telemetry';
 
 interface InfrastructurePanelProps {
@@ -86,12 +87,8 @@ export function InfrastructurePanel({
           </button>
         </div>
 
-        <span className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
-          {subTab === 'towers'
-            ? towerSource === 'FCC ULS'
-              ? 'FCC ULS'
-              : towerSource || 'Corridor'
-            : 'HIFLD'}
+        <span className="tabular-nums text-[10px] uppercase tracking-wider text-zinc-500">
+          {subTab === 'towers' ? towerSource || 'No data' : 'OSM + Medicare'}
         </span>
       </div>
 
@@ -134,7 +131,7 @@ export function InfrastructurePanel({
                         {formatAddress(tower.address) ||
                           `${tower.lat.toFixed(4)}, ${tower.lon.toFixed(4)}`}
                       </p>
-                      <div className="mt-1 flex items-center gap-2 font-mono-tech text-[10px] text-zinc-500">
+                      <div className="mt-1 flex items-center gap-2 tabular-nums text-[10px] text-zinc-500">
                         {tower.callsign && <span>{tower.callsign}</span>}
                         {tower.heightMeters && <span>{tower.heightMeters}m</span>}
                         {tower.distanceToFireMiles !== null &&
@@ -148,9 +145,9 @@ export function InfrastructurePanel({
                   </div>
 
                   <span
-                    className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold uppercase tracking-wider ${statusStyle}`}
+                    className={`shrink-0 rounded border px-1.5 py-0.5 tabular-nums text-[10px] font-semibold uppercase tracking-wider ${statusStyle}`}
                   >
-                    {tower.status}
+                    {towerStatusLabel(tower.status)}
                   </span>
                 </button>
               );
@@ -183,7 +180,7 @@ export function InfrastructurePanel({
                       {hosp.name}
                     </p>
                     <span
-                      className={`shrink-0 rounded border px-1.5 py-0.5 font-mono-tech text-[10px] font-semibold ${
+                      className={`shrink-0 rounded border px-1.5 py-0.5 tabular-nums text-[10px] font-semibold ${
                         hosp.awayFromFire
                           ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300'
                           : 'border-amber-500/35 bg-amber-500/10 text-amber-200'
@@ -195,7 +192,7 @@ export function InfrastructurePanel({
                   <p className="mt-0.5 truncate text-xs text-zinc-400">
                     {hosp.address}
                   </p>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono-tech text-[10px] text-zinc-500">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums text-[10px] text-zinc-500">
                     <span>{hosp.distanceFromCityMiles} mi</span>
                     {hosp.trauma && (
                       <span>

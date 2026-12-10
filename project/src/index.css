@@ -38,6 +38,7 @@
 html {
   scroll-behavior: smooth;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-feature-settings: 'cv11', 'ss01'; /* Inter's clearer 1, l and a */
   background-color: var(--bg-obsidian);
   color: #f4f4f5;
   caret-color: var(--ember-500);
@@ -72,8 +73,8 @@ html {
   letter-spacing: -0.02em;
 }
 
-.font-mono-tech {
-  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+/* Numbers line up in Inter via tabular figures; no monospace font needed. */
+.tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
@@ -179,7 +180,7 @@ html {
 .leaflet-control-attribution {
   background: rgba(8, 9, 12, 0.78) !important;
   color: #71717a !important;
-  font-size: 10px !important;
+  font-size:11px !important;
   padding: 2px 6px !important;
   border-top-left-radius: 6px;
 }
@@ -194,7 +195,8 @@ html {
   border: 1.5px solid rgba(255, 255, 255, 0.7) !important;
   border-top: none !important;
   color: #ffffff !important;
-  font-family: 'JetBrains Mono', monospace !important;
+  font-family: 'Inter', sans-serif !important;
+  font-variant-numeric: tabular-nums;
   font-size: 11px !important;
   font-weight: 600 !important;
   line-height: 1.2 !important;
@@ -214,4 +216,17 @@ html {
 
 .leaflet-popup-tip {
   background: rgba(16, 18, 23, 0.96) !important;
+}
+
+/* Escape route: dashes flow toward the exit */
+.egress-route { animation: egressFlow 1.2s linear infinite; }
+@keyframes egressFlow { to { stroke-dashoffset: -28; } }
+@media (prefers-reduced-motion: reduce) { .egress-route { animation: none; } }
+
+/* Large text mode: scale the whole app, including fixed pixel sizes. */
+/* The map keeps its scale (zooming Leaflet breaks taps); text areas grow. */
+html.large-text header,
+html.large-text aside .overflow-y-auto,
+html.large-text [role='dialog'] > div {
+  zoom: 1.18;
 }

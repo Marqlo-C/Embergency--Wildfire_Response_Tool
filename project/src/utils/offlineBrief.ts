@@ -1,4 +1,6 @@
 import type { LookupResult } from '../types/telemetry';
+import { loadPlan, planBriefLines, smsLink } from './householdPlan';
+import { getLang } from './i18n';
 
 const CACHE_KEY = 'embergency:last-corridor-brief:v1';
 
@@ -10,15 +12,57 @@ export function buildSosMessage(data: LookupResult): string {
     const egress = data.guidance.evacuationLabel
       ? ` Escape direction: Head ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).`
       : '';
+    if (getLang() === 'es')
+      return `EMBERGENCY (${data.threat.label}): Estoy cerca de ${cityLabel} (${coords}). Incendio más cercano: ${data.fire.name}, a ${data.fire.distanceMiles} mi.${data.guidance.evacuationLabel ? ` Salida: hacia ${data.guidance.evacuationLabel} (${data.guidance.evacuationBearingDeg}°).` : ''} Envío esto antes de que se caiga la señal.`;
     return `EMBERGENCY CHECK-IN (${data.threat.label}): I am near ${cityLabel} (${coords}). Nearest wildfire: ${data.fire.name}, ${data.fire.distanceMiles} mi away near ${data.comms.corridorAddress}.${egress} Sending now before local cell towers may go down.`;
   }
 
+  if (getLang() === 'es')
+    return `EMBERGENCY (${data.threat.label}): Estoy cerca de ${cityLabel} (${coords}). No hay incendios activos a menos de 150 mi.`;
   return `EMBERGENCY CHECK-IN (${data.threat.label}): I am near ${cityLabel} (${coords}). No active wildfires within 150 mi. Local corridor comms normal.`;
 }
 
+/** "I'm safe and heading to X" message with an ETA and a map link family can open. */
+export function buildHeadingMessage(data: LookupResult): string | null {
+  const g = data.guidance;
+  if (!g.evacuationTarget) return null;
+  const [lat, lon] = g.evacuationTarget;
+  const where = g.evacuationDestination || `the ${g.evacuationLabel?.toLowerCase() ?? 'safe'} side`;
+  const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const driveMin = g.evacuationRouteMinutes ?? null;
+  const arriveAt = driveMin != null ? Date.now() + driveMin * 60_000 : null;
+  const eta = arriveAt ? ` ETA ${clock(arriveAt)}` : '';
+  // Check-in deadline: the drive plus slack for evacuation traffic (half the drive,
+  // at least 45 min), rounded up to the next quarter hour.
+  const slackMin = driveMin != null ? Math.max(45, driveMin * 0.5) : 60;
+  const quarter = 15 * 60_000;
+  const deadline = Math.ceil((Date.now() + ((driveMin ?? 0) + slackMin) * 60_000) / quarter) * quarter;
+  const miles = g.evacuationRouteMiles ? ` (${g.evacuationRouteMiles} mi)` : '';
+  const meet = loadPlan().meetingSpot.trim();
+  const route = `https://www.google.com/maps/dir/?api=1&origin=${data.city.lat},${data.city.lon}&destination=${lat},${lon}&travelmode=driving`;
+  if (getLang() === 'es') {
+    return (
+      `Estoy bien y salgo de ${data.city.name} ahora, rumbo a ${where}${miles}.${arriveAt ? ` Llego aprox. a las ${clock(arriveAt)}.` : ''} ` +
+      `Ruta: ${route} ` +
+      (meet ? `Luego nos vemos en ${meet}. ` : '') +
+      `Si no sabes de mí antes de las ${clock(deadline)}, llámame y después llama al 911.`
+    );
+  }
+  return (
+    `I'm OK and leaving ${data.city.name} now, heading to ${where}${miles}.${eta}. ` +
+    `Route: ${route} ` +
+    (meet ? `Then meeting at ${meet}. ` : '') +
+    `If you haven't heard from me by ${clock(deadline)}, call me, then call 911.`
+  );
+}
+
+export function buildHeadingSmsHref(data: LookupResult): string | null {
+  const text = buildHeadingMessage(data);
+  return text ? smsLink(text) : null;
+}
+
 export function buildSmsHref(data: LookupResult): string {
-  const body = encodeURIComponent(buildSosMessage(data));
-  return `sms:?&body=${body}`;
+  return smsLink(buildSosMessage(data));
 }
 
 export function buildOfflineEscapeText(data: LookupResult): string {
@@ -35,6 +79,7 @@ export function buildOfflineEscapeText(data: LookupResult): string {
     `THREAT LEVEL:    ${data.threat.label} (${data.threat.score}/100)`,
     `COMMS WINDOW:    ${data.guidance.commsWindow.label}`,
     '',
+    ...planBriefLines(loadPlan()),
   ];
 
   if (data.fire) {
