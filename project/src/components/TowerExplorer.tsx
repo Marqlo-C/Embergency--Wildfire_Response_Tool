@@ -27,6 +27,38 @@ interface TowerExplorerProps {
   airQuality: AirQualityInfo | null;
 }
 
+function formatCarrierName(raw: string): string {
+  // Convert shouting ALL-CAPS FCC names to clean Title Case while preserving acronyms
+  if (raw !== raw.toUpperCase()) return raw;
+  const acronyms = new Set(['LLC', 'LP', 'INC', 'USA', 'MSA', 'AT&T', 'PCS', 'CA', 'CO', 'OR', 'WA', 'HI', 'NV', 'AZ', 'TX', 'NY', 'US']);
+  return raw
+    .split(/\s+/)
+    .map((word) => {
+      const stripped = word.replace(/[^A-Z0-9&]/g, '');
+      if (acronyms.has(stripped)) return word;
+      return word.charAt(0) + word.slice(1).toLowerCase();
+    })
+    .join(' ');
+}
+
+function formatAddress(raw?: string): string {
+  if (!raw) return '';
+  const acronyms = new Set(['CA', 'CO', 'OR', 'WA', 'HI', 'NV', 'AZ', 'TX', 'NY', 'NE', 'NW', 'SE', 'SW', 'US']);
+  return raw
+    .split(' ')
+    .map((word) => {
+      const stripped = word.replace(/[^A-Za-z]/g, '');
+      if (acronyms.has(stripped.toUpperCase()) && stripped.length <= 2) {
+        return word.toUpperCase();
+      }
+      if (word === word.toUpperCase() && stripped.length > 2) {
+        return word.charAt(0) + word.slice(1).toLowerCase();
+      }
+      return word;
+    })
+    .join(' ');
+}
+
 function aqiColors(aqi: number) {
   if (aqi <= 50)
     return {
@@ -74,7 +106,7 @@ export function TowerExplorer({
   return (
     <section className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
       {/* Left: Real FCC Cell Towers & Nearest Open Hospitals */}
-      <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-7">
+      <div className="panel-surface overflow-hidden rounded-2xl lg:col-span-7">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-5 py-3.5">
           <div className="flex items-center gap-1 rounded-lg bg-[#08090C] p-1">
             <button
@@ -142,8 +174,17 @@ export function TowerExplorer({
                   >
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
-                        <p className="truncate text-sm font-medium text-zinc-100">
-                          {tower.name}
+                        <span
+                          className={`h-2 w-2 shrink-0 rounded-full ${
+                            tower.status === 'At Risk'
+                              ? 'bg-red-400 shadow-[0_0_8px_rgba(248,113,113,0.75)]'
+                              : tower.status === 'Degraded'
+                                ? 'bg-amber-400 shadow-[0_0_8px_rgba(251,191,36,0.65)]'
+                                : 'bg-emerald-400'
+                          }`}
+                        />
+                        <p className="truncate text-[13.5px] font-medium text-zinc-100">
+                          {formatCarrierName(tower.name)}
                         </p>
                         {tower.callsign && (
                           <span className="shrink-0 font-mono-tech text-[10px] text-zinc-500">
@@ -151,10 +192,10 @@ export function TowerExplorer({
                           </span>
                         )}
                       </div>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-zinc-400">
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-4 text-xs text-zinc-400">
                         <span className="inline-flex items-center gap-1 truncate">
                           <MapPin className="h-3 w-3 shrink-0 text-zinc-500" />
-                          {tower.address ||
+                          {formatAddress(tower.address) ||
                             `${tower.lat.toFixed(4)}, ${tower.lon.toFixed(4)}`}
                         </span>
                         {tower.heightMeters && (
@@ -269,28 +310,39 @@ export function TowerExplorer({
       </div>
 
       {/* Right: Smoke & Air Quality + If Signal Drops Playbook */}
-      <div className="flex flex-col divide-y divide-white/[0.08] overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5">
+      <div className="panel-surface flex flex-col divide-y divide-white/[0.08] overflow-hidden rounded-2xl lg:col-span-5">
         {airQuality && aqiStyle && (
           <div id="smoke-air-quality" className="scroll-mt-28 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Wind className="h-4 w-4 shrink-0 text-sky-400" />
-                <h2 className="whitespace-nowrap font-display text-[17px] font-semibold text-white">
-                  Smoke &amp; Air Quality
-                </h2>
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Wind className="h-4 w-4 shrink-0 text-sky-400" />
+                  <h2 className="whitespace-nowrap font-display text-[17px] font-semibold text-white">
+                    Smoke &amp; Air Quality
+                  </h2>
+                </div>
+                <div className="mt-2 flex items-baseline gap-2.5">
+                  <span className="font-display text-3xl font-bold leading-none tabular-nums text-white">
+                    {airQuality.epaAqi}
+                  </span>
+                  <span
+                    className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono-tech text-[11px] font-semibold ${aqiStyle.badge}`}
+                  >
+                    {airQuality.category}
+                  </span>
+                </div>
               </div>
-              <span
-                className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono-tech text-[11px] font-semibold ${aqiStyle.badge}`}
-              >
-                AQI {airQuality.epaAqi} · {airQuality.category}
+              <span className="font-mono-tech text-[10px] uppercase tracking-wider text-zinc-500">
+                US EPA AQI
               </span>
             </div>
 
-            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+            {/* 6-Zone EPA Spectrum Bar with live position pip */}
+            <div className="relative mt-3.5 h-2 w-full rounded-full bg-gradient-to-r from-emerald-400 via-yellow-400 via-45% via-orange-500 via-65% via-red-500 to-rose-700">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${aqiStyle.bar}`}
+                className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#0B0D13] bg-white shadow-[0_0_10px_rgba(255,255,255,0.9)] transition-all duration-500"
                 style={{
-                  width: `${Math.min(100, Math.round((airQuality.epaAqi / 350) * 100))}%`,
+                  left: `${Math.max(2, Math.min(98, Math.round((airQuality.epaAqi / 450) * 100)))}%`,
                 }}
               />
             </div>

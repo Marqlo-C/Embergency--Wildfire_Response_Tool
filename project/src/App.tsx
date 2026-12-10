@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Search,
   AlertCircle,
@@ -45,6 +45,7 @@ const THREAT_BAR: Record<ThreatLevel, string> = {
 };
 
 export function App() {
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
   const [query, setQuery] = useState('');
   const [data, setData] = useState<LookupResult | null>(null);
   const [activeScenario, setActiveScenario] = useState<string | null>('paradise');
@@ -104,6 +105,18 @@ export function App() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+        searchInputRef.current?.select();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     fetchLookup({ scenario: 'paradise' });
@@ -187,7 +200,7 @@ export function App() {
           : 'bg-[radial-gradient(ellipse_70%_35%_at_50%_0%,rgba(16,185,129,0.08),transparent_70%)]';
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#08090C] text-zinc-100">
+    <div className="relative min-h-screen overflow-x-hidden bg-[#06070A] text-zinc-100">
       <div
         aria-hidden="true"
         className={`pointer-events-none fixed inset-0 z-0 transition-all duration-700 ${ambientGlow}`}
@@ -205,18 +218,22 @@ export function App() {
           {/* Integrated Omnibox Search + GPS */}
           <form
             onSubmit={handleSubmit}
-            className="order-3 flex w-full items-center gap-1.5 rounded-xl border border-white/12 bg-[#101217] p-1 focus-within:border-[#FF5420]/60 md:order-2 md:max-w-lg md:flex-1"
+            className="order-3 flex w-full items-center gap-1.5 rounded-xl border border-white/[0.11] bg-[#0D0F15] p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] transition focus-within:border-[#FF5420]/55 focus-within:bg-[#10131B] md:order-2 md:max-w-lg md:flex-1"
           >
             <div className="relative flex flex-1 items-center">
               <Search className="pointer-events-none absolute left-3 h-4 w-4 text-zinc-500" />
               <input
+                ref={searchInputRef}
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder='Search city (e.g. "Davis, CA", "Redding, CA")...'
+                placeholder='Search any US city (e.g. "Davis, CA")...'
                 aria-label="City name"
-                className="w-full bg-transparent py-1.5 pl-9 pr-2 text-sm text-white placeholder-zinc-500 outline-none"
+                className="w-full bg-transparent py-1.5 pl-9 pr-10 text-sm text-white placeholder-zinc-500 outline-none"
               />
+              <kbd className="pointer-events-none absolute right-2 hidden rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-mono-tech text-[10px] text-zinc-500 sm:inline">
+                ⌘K
+              </kbd>
             </div>
 
             <button
@@ -442,7 +459,7 @@ export function App() {
             />
           </div>
 
-          <aside className="flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#101217] lg:col-span-5 lg:h-[600px]">
+          <aside className="panel-surface flex flex-col overflow-hidden rounded-2xl lg:col-span-5 lg:h-[600px]">
             {/* Pinned Threat Header */}
             {data ? (
               <div className="border-b border-white/[0.08] p-5">
@@ -482,11 +499,22 @@ export function App() {
                   </span>
                 </div>
 
-                <div className="mt-3.5 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-                  <div
-                    className={`h-full rounded-full transition-all duration-500 ${THREAT_BAR[data.threat.level]}`}
-                    style={{ width: `${data.threat.score}%` }}
-                  />
+                {/* Segmented 10-block Tactical Threat Meter */}
+                <div
+                  className="mt-3.5 grid grid-cols-10 gap-1"
+                  aria-label={`Threat score ${data.threat.score} out of 100`}
+                >
+                  {Array.from({ length: 10 }, (_, idx) => {
+                    const filled = data.threat.score >= (idx + 1) * 10 - 5;
+                    return (
+                      <div
+                        key={idx}
+                        className={`h-1.5 rounded-full transition-all duration-300 ${
+                          filled ? THREAT_BAR[data.threat.level] : 'bg-white/[0.08]'
+                        }`}
+                      />
+                    );
+                  })}
                 </div>
 
                 {/* Tab Switcher */}

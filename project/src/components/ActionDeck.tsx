@@ -181,7 +181,7 @@ export function ActionDeck({
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           <a
             href={buildSmsHref(data)}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#FF5420] px-3.5 py-2.5 text-[13px] font-semibold text-white transition hover:bg-[#e54819] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5420]"
+            className="btn-ember inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold text-white transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF5420]"
           >
             <MessageSquareWarning className="h-4 w-4" />
             Send SOS SMS
