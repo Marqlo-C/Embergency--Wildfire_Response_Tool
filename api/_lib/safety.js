@@ -25,7 +25,7 @@ const titleCase = (s) => String(s || '').toLowerCase().replace(/\b\w/g, (c) => c
 
 // Photon (OpenStreetMap search) is a shared free service; cache its answers so
 // repeat lookups of the same area don't hit it again.
-const photonCache = new Map();
+const photonCache = (globalThis.__embergencyPhotonCache ||= new Map());
 async function getJson(url, opts = {}) {
   if (!url.startsWith('https://photon.komoot.io/')) return getJsonRaw(url, opts);
   const hit = photonCache.get(url);
@@ -100,7 +100,8 @@ async function osmReverseName(lat, lon) {
 }
 
 // Simple in-memory TTL cache (per serverless instance).
-const cache = new Map();
+// Kept on globalThis so it survives the dev server re-loading this module.
+const cache = (globalThis.__embergencyCache ||= new Map());
 async function cached(key, ttlMs, load) {
   const hit = cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.value;
@@ -562,7 +563,7 @@ async function cellsInBox(lat, lon, half) {
   const bbox = [lat - half, lon - half, lat + half, lon + half].map((n) => n.toFixed(4)).join(',');
   return cached(`ocid:${bbox}`, 24 * 3600_000, async () => {
     const json = await getJson(
-      `https://opencellid.org/cell/getInArea?key=${encodeURIComponent(key)}&BBOX=${bbox}&limit=50&format=json`,
+      `https://opencellid.org/cell/getInArea?key=${encodeURIComponent(key)}&BBOX=${bbox}&limit=30&format=json`,
       { timeoutMs: 6000 }
     );
     // Errors come back as {error, code}; treat them like "no data".
@@ -572,11 +573,9 @@ async function cellsInBox(lat, lon, half) {
 
 async function fetchOpenCellIdTowers(city, fire) {
   if (!process.env.OPENCELLID_TOKEN) return [];
-  // ~2 km boxes: small enough for the API's area limit and the daily budget.
+  // One ~2 km box around you: every returned cell costs a credit and the free
+  // key gets ~1,000 a day, so this keeps it to a few dozen per new place.
   const spots = [[city.lat, city.lon]];
-  if (fire && miles(city.lat, city.lon, fire.lat, fire.lon) > 2) {
-    spots.push([(city.lat + fire.lat) / 2, (city.lon + fire.lon) / 2], [fire.lat, fire.lon]);
-  }
   const boxes = await Promise.all(spots.map(([la, lo]) => cellsInBox(la, lo, 0.01).catch(() => null)));
 
   // Many cells share one physical site: group by ~100 m and by carrier.
