@@ -53,55 +53,6 @@ The dev server runs every function in `api/` the same way Vercel does.
 
 Only `OWM_API_KEY` is needed for live lookups. Without it the app opens the Camp Fire replay. Everything else is optional and the app works without it.
 
-| Variable | Adds | Free? |
-|---|---|---|
-| `OWM_API_KEY` | City search, weather, air quality ([OpenWeatherMap](https://home.openweathermap.org/users/sign_up)) | Yes |
-| `OPENCELLID_TOKEN` | Cell sites from every carrier ([OpenCelliD](https://opencellid.org)) | Yes, ~1,000 credits/day |
-| `PURPLEAIR_API_KEY` | Neighborhood air sensors ([PurpleAir](https://develop.purpleair.com)) | 1M free points, then paid |
-| `XWEATHER_CLIENT_ID`, `XWEATHER_CLIENT_SECRET` | Alternate wildfire feed ([Xweather](https://signup.xweather.com/developer)) | 30-day trial |
-| `UNWIREDLABS_TOKEN` | Street address of the fire corridor ([Unwired Labs](https://my.unwiredlabs.com/trial)) | Trial |
-| `VAPID_*`, `CRON_SECRET`, `UPSTASH_REDIS_*` | Alerts when the app is closed. See [docs/deploy.md](docs/deploy.md) | Yes |
 
-## Deploy
-
-Import the repo into Vercel; [`vercel.json`](vercel.json) builds `project/` and serves `api/` as functions. Add the variables above. Keys stay on the server. Background alerts need two more steps (a Redis store and a GitHub Actions schedule): [docs/deploy.md](docs/deploy.md).
-
-## Data sources
-
-| Data | Source |
-|---|---|
-| Active wildfires, perimeters | NIFC WFIGS, NASA EONET (Xweather if configured) |
-| Satellite heat, growth direction | NASA FIRMS VIIRS via Esri Living Atlas |
-| Escape routes | OSRM road routing, Census TIGERweb places |
-| Road closures | Caltrans lane-closure feed (California) |
-| Fire-weather forecast, official alerts | National Weather Service |
-| Hospitals | OpenStreetMap, checked against Medicare's current hospital list (CMS) |
-| Evacuation shelters | FEMA National Shelter System (includes Red Cross) |
-| Cell towers | FCC licensing data via HIFLD, OpenCelliD |
-| Power lines | HIFLD |
-| Addresses | US Census geocoder, Esri World Geocoder |
-| County alert sign-up | Census county lookup, [CalAlerts](https://calalerts.org/signup.html) in California |
-
-## Limits
-
-- **US only**, and road closures are California only.
-- **The escape route is a suggestion.** It avoids the fire, the plume and known closures, but knows nothing about traffic or official evacuation routes. Follow official orders; in California the route popup links to your evacuation zone.
-- **Cell tower status is distance from the fire**, not live outage data. No public source has live outages.
-- **The ember plume, threat score and growth direction are estimates** from wind and satellite heat, not a fire-spread model.
-- **Background alerts check every 10 minutes**, and iPhones only receive them after "Add to Home Screen".
-- **Free services have limits.** OpenStreetMap search, OSRM and OpenCelliD are shared or capped; the app falls back quietly when they don't answer.
-- **Spanish** covers the app and its own messages; official NWS alert text stays as published.
-
-## Contributing
-
-Issues and PRs welcome. The frontend is React, TypeScript and Tailwind in `project/`; server functions are in `api/` (`lookup.js` plus helpers in `api/_lib/`).
-
-```bash
-cd project
-npm run lint
-npm run build
-```
-
-## License
 
 None specified yet.
