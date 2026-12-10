@@ -1565,9 +1565,15 @@ module.exports = async function handler(req, res) {
     );
 
     // 4. Fetch real FCC cell towers, real NWS active alerts, real HIFLD hospitals, and real NIFC fire perimeter in parallel
-    const towerCenterLat = fire ? (fire.lat + city.lat) / 2 : city.lat;
-    const towerCenterLon = fire ? (fire.lon + city.lon) / 2 : city.lon;
-    const towerRadius = fire ? 28000 : 18000;
+    // Towers that matter are the ones serving YOU. When the fire is close, look
+    // across the corridor between you and it; when it's far, look around you
+    // (a midpoint 80 miles away would show towers in another county).
+    const fireIsNear = fire && fire.distanceMiles <= 25;
+    const towerCenterLat = fireIsNear ? (fire.lat + city.lat) / 2 : city.lat;
+    const towerCenterLon = fireIsNear ? (fire.lon + city.lon) / 2 : city.lon;
+    const towerRadius = fireIsNear
+      ? Math.max(20000, (fire.distanceMiles / 2) * 1609 + 12000)
+      : 20000;
 
     const [
       realTowers,
