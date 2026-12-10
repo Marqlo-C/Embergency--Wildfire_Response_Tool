@@ -147,14 +147,17 @@ export interface ScenarioPreset {
   tag: string;
 }
 
+export interface LiveHotspot {
+  id: string;
+  label: string;
+  fireName: string;
+  acres: number | null;
+  lat: number;
+  lon: number;
+}
+
 export const SCENARIO_PRESETS: ScenarioPreset[] = [
   { id: 'paradise', label: 'Camp Fire · Paradise', region: 'Butte County, CA', tag: '2018' },
   { id: 'lahaina', label: 'Lahaina · Maui', region: 'West Maui, HI', tag: '2023' },
   { id: 'palisades', label: 'Palisades · LA', region: 'Los Angeles, CA', tag: '2025' },
-];
-
-export const LIVE_QUICK_CITIES: string[] = [
-  'Davis, CA',
-  'Sacramento, CA',
-  'Los Angeles, CA',
 ];

@@ -922,6 +922,61 @@ function normalizeCityQuery(raw) {
   return trimmed;
 }
 
+async function fetchLiveHotspots(limit = 4) {
+  const params = new URLSearchParams({
+    where: "IncidentTypeCategory='WF' AND POOCity IS NOT NULL AND POOState IS NOT NULL",
+    outFields: 'IncidentName,IncidentSize,POOCity,POOState,ModifiedOnDateTime_dt',
+    orderByFields: 'IncidentSize DESC,ModifiedOnDateTime_dt DESC',
+    returnGeometry: 'true',
+    outSR: '4326',
+    resultRecordCount: '25',
+    f: 'json',
+  });
+  const url = `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_Current/FeatureServer/0/query?${params.toString()}`;
+  const res = await fetchJsonWithTimeout(url, 6500);
+  if (!res.ok || !Array.isArray(res.data?.features)) {
+    return [];
+  }
+
+  const seenCities = new Set();
+  const hotspots = [];
+
+  for (const feat of res.data.features) {
+    const lon = feat.geometry?.x;
+    const lat = feat.geometry?.y;
+    const a = feat.attributes || {};
+    if (typeof lat !== 'number' || typeof lon !== 'number' || !a.POOCity) continue;
+
+    const cleanCity = a.POOCity.trim().replace(/\b\w+/g, (w) =>
+      w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+    );
+    const state = (a.POOState || '').replace(/^US-/, '').trim();
+    const key = `${cleanCity.toLowerCase()}-${state.toLowerCase()}`;
+    if (seenCities.has(key)) continue;
+    seenCities.add(key);
+
+    const rawName = (a.IncidentName || 'Active Fire')
+      .replace(/^\d+\s+/, '')
+      .trim();
+    const cleanName = rawName.replace(/\b\w+/g, (w) =>
+      w.length <= 2 ? w.toUpperCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+    );
+
+    hotspots.push({
+      id: `live-${key}`,
+      label: state ? `${cleanCity}, ${state}` : cleanCity,
+      fireName: cleanName,
+      acres: typeof a.IncidentSize === 'number' ? Math.round(a.IncidentSize) : null,
+      lat: Number(lat.toFixed(4)),
+      lon: Number(lon.toFixed(4)),
+    });
+
+    if (hotspots.length >= limit) break;
+  }
+
+  return hotspots;
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 's-maxage=120, stale-while-revalidate=300');
@@ -931,6 +986,10 @@ module.exports = async function handler(req, res) {
   }
 
   const urlObj = new URL(req.url, 'http://localhost');
+  if (urlObj.searchParams.get('hotspots') === '1') {
+    const hotspots = await fetchLiveHotspots(4).catch(() => []);
+    return res.status(200).json({ hotspots });
+  }
   const scenarioParam = (urlObj.searchParams.get('scenario') || '').trim().toLowerCase();
   const cityParam = (urlObj.searchParams.get('city') || '').trim();
   const latParam = urlObj.searchParams.get('lat');

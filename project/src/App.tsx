@@ -23,8 +23,8 @@ import { ActionDeck } from './components/ActionDeck';
 import { TowerExplorer } from './components/TowerExplorer';
 import { ContactModal } from './components/ContactModal';
 import {
-  LIVE_QUICK_CITIES,
   SCENARIO_PRESETS,
+  type LiveHotspot,
   type LookupResult,
   type ThreatLevel,
 } from './types/telemetry';
@@ -54,6 +54,8 @@ export function App() {
   const [query, setQuery] = useState('');
   const [data, setData] = useState<LookupResult | null>(null);
   const [activeScenario, setActiveScenario] = useState<string | null>('paradise');
+  const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null);
+  const [liveHotspots, setLiveHotspots] = useState<LiveHotspot[]>([]);
   const [activeTab, setActiveTab] = useState<'act' | 'telemetry'>('act');
   const [loading, setLoading] = useState(true);
   const [locating, setLocating] = useState(false);
@@ -111,6 +113,16 @@ export function App() {
 
   useEffect(() => {
     fetchLookup({ scenario: 'paradise' });
+    fetch('/api/lookup?hotspots=1')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json && Array.isArray(json.hotspots)) {
+          setLiveHotspots(json.hotspots as LiveHotspot[]);
+        }
+      })
+      .catch(() => {
+        // non-blocking
+      });
     return () => {
       emergencyAlarm.stop();
     };
@@ -134,6 +146,7 @@ export function App() {
       setError('Enter a city name (for example, "Davis, CA" or "Redding, CA").');
       return;
     }
+    setActiveHotspotId(null);
     fetchLookup({ city: trimmed });
   };
 
@@ -282,38 +295,54 @@ export function App() {
           </div>
         </div>
 
-        {/* Organized Live Shortcuts | Historical Replays Strip */}
+        {/* Live Active US Wildfires (dynamic from NIFC) | Historical Replays */}
         <div className="border-t border-white/[0.06] bg-[#0B0D11]/90">
           <div className="mx-auto flex max-w-[1440px] items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
-            {/* Group 1: Live City Shortcuts */}
+            {/* Group 1: Dynamic Live Active US Fires */}
             <span className="inline-flex shrink-0 items-center gap-1.5 font-mono-tech text-[10px] uppercase tracking-wider text-emerald-400">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-              Live
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+              Active Now
             </span>
-            {LIVE_QUICK_CITIES.map((cityName) => {
-              const isSelectedLive =
-                !activeScenario &&
-                data?.mode === 'live' &&
-                query.toLowerCase() === cityName.toLowerCase();
-              return (
-                <button
-                  key={cityName}
-                  type="button"
-                  onClick={() => {
-                    setQuery(cityName);
-                    fetchLookup({ city: cityName });
-                  }}
-                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
-                    isSelectedLive
-                      ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
-                      : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/15'
-                  }`}
-                >
-                  <Compass className="h-3 w-3" />
-                  {cityName}
-                </button>
-              );
-            })}
+            {liveHotspots.length > 0 ? (
+              liveHotspots.map((spot) => {
+                const isSelected = !activeScenario && activeHotspotId === spot.id;
+                const acresLabel =
+                  spot.acres !== null
+                    ? spot.acres >= 1000
+                      ? `${Math.round(spot.acres / 1000)}k ac`
+                      : `${spot.acres} ac`
+                    : null;
+                return (
+                  <button
+                    key={spot.id}
+                    type="button"
+                    onClick={() => {
+                      setQuery(spot.label);
+                      setActiveHotspotId(spot.id);
+                      fetchLookup({ lat: spot.lat, lon: spot.lon });
+                    }}
+                    title={`${spot.fireName} Fire near ${spot.label}`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
+                      isSelected
+                        ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-100'
+                        : 'border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-300 hover:border-emerald-500/40 hover:bg-emerald-500/15'
+                    }`}
+                  >
+                    <Compass className="h-3 w-3" />
+                    <span>{spot.label}</span>
+                    {acresLabel && (
+                      <span className="font-mono-tech text-[10px] text-emerald-400/75">
+                        {acresLabel}
+                      </span>
+                    )}
+                  </button>
+                );
+              })
+            ) : (
+              <span className="shrink-0 font-mono-tech text-[11px] text-zinc-500">
+                Scanning active US wildfires...
+              </span>
+            )}
 
             <span
               aria-hidden="true"
@@ -332,6 +361,7 @@ export function App() {
                   type="button"
                   onClick={() => {
                     setQuery(preset.label);
+                    setActiveHotspotId(null);
                     fetchLookup({ scenario: preset.id });
                   }}
                   className={`inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition ${
